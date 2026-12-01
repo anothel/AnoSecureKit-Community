@@ -60,57 +60,81 @@ anosecurekit base64url-decode --text YWJj
 anosecurekit keygen --out key.hex
 anosecurekit encrypt --text hello --key-hex 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
 anosecurekit decrypt --packet-hex 534b543101000000000000000000000000a6c22c512240180b643bb7b6d19ae91d51db387693b2f165220613f98728de --key-hex 0000000000000000000000000000000000000000000000000000000000000000 --aad-text record:v1
-anosecurekit encrypt --in plain.bin --out plain.bin.skt --key-file key.hex --aad-text record:v1
-anosecurekit decrypt --packet-file plain.bin.skt --out plain.bin --key-file key.hex --aad-text record:v1
+```
+
+The inline hex values in these examples are synthetic. The inline key-wrap
+examples show the argument forms. The `...` stands for the rest of the packet.
+
+```sh
 anosecurekit wrap-key --key-hex 101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f --wrapping-key-hex 404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f
 anosecurekit unwrap-key --packet-hex 534b543101... --wrapping-key-hex 404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f
+```
+
+Use only synthetic data and credentials for these file examples.
+Run them as one sequence in a private directory. Supply synthetic
+`plain.bin`, `data-key.hex`, `wrapping-key.hex`, and a nonempty synthetic
+`password.bin`. Run the preceding `keygen` command in that directory first
+to create `key.hex`. Keep key files, the password file, the plaintext input, and the
+output directory private. For each write, use a fresh destination distinct
+from the input and all previous results.
+
+```sh
+anosecurekit encrypt --in plain.bin --out encrypted.skt --key-file key.hex --aad-text record:v1
+anosecurekit decrypt --packet-file encrypted.skt --out restored-skt.bin --key-file key.hex --aad-text record:v1
 anosecurekit wrap-key --key-file data-key.hex --wrapping-key-file wrapping-key.hex --out data-key.skt
 anosecurekit unwrap-key --packet-file data-key.skt --wrapping-key-file wrapping-key.hex --out recovered-data-key.hex
 anosecurekit help seal-file
-anosecurekit seal-file --in plain.bin --out plain.bin.skf --key-hex 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
-anosecurekit open-file --in plain.bin.skf --out plain.bin --key-hex 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
-anosecurekit seal-file --in plain.bin --out plain.bin.skf --key-file key.hex
-anosecurekit open-file --in plain.bin.skf --out plain.bin --key-file key.hex
-anosecurekit seal-file --in plain.bin --out plain.bin.skf --key-file key.hex --aad-text record:v1
-anosecurekit open-file --in plain.bin.skf --out plain.bin --key-file key.hex --aad-text record:v1
-anosecurekit seal-file --in plain.bin --out plain.bin.skf --key-hex 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f --aad-hex 7265636f72643a7631
-anosecurekit open-file --in plain.bin.skf --out plain.bin --key-hex 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f --aad-hex 7265636f72643a7631
-anosecurekit seal-file --in - --out - --key-file key.hex < plain.bin > plain.bin.skf
-anosecurekit open-file --in - --out - --key-file key.hex < plain.bin.skf > plain.bin
+anosecurekit seal-file --in plain.bin --out sealed-inline.skf --key-hex 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
+anosecurekit verify-file --in sealed-inline.skf --key-hex 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
+anosecurekit open-file --in sealed-inline.skf --out restored-inline.bin --key-hex 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
+anosecurekit seal-file --in plain.bin --out sealed.skf --key-file key.hex
+anosecurekit verify-file --in sealed.skf --key-file key.hex
+anosecurekit open-file --in sealed.skf --out restored-skf.bin --key-file key.hex
 anosecurekit help verify-file
-anosecurekit verify-file --in plain.bin.skf --key-file key.hex --aad-text record:v1
+anosecurekit seal-file --in plain.bin --out sealed-aad.skf --key-file key.hex --aad-text record:v1
+anosecurekit verify-file --in sealed-aad.skf --key-file key.hex --aad-text record:v1
+anosecurekit open-file --in sealed-aad.skf --out restored-skf-aad.bin --key-file key.hex --aad-text record:v1
+anosecurekit seal-file --in plain.bin --out sealed-aad-hex.skf --key-hex 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f --aad-hex 7265636f72643a7631
+anosecurekit verify-file --in sealed-aad-hex.skf --key-hex 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f --aad-hex 7265636f72643a7631
+anosecurekit open-file --in sealed-aad-hex.skf --out restored-aad-hex.bin --key-hex 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f --aad-hex 7265636f72643a7631
 anosecurekit help seal-file-password
-anosecurekit seal-file-password --in plain.bin --out plain.bin.skp --password-file password.bin
-anosecurekit open-file-password --in plain.bin.skp --out plain.bin --password-file password.bin
-anosecurekit seal-file-password --in plain.bin --out plain.bin.skp --password-file password.bin --aad-text record:v1
-anosecurekit open-file-password --in plain.bin.skp --out plain.bin --password-file password.bin --aad-text record:v1
+anosecurekit seal-file-password --in plain.bin --out sealed.skp --password-file password.bin
+anosecurekit verify-file-password --in sealed.skp --password-file password.bin
+anosecurekit open-file-password --in sealed.skp --out restored-skp.bin --password-file password.bin
 anosecurekit help verify-file-password
-anosecurekit verify-file-password --in plain.bin.skp --password-file password.bin --aad-text record:v1
+anosecurekit seal-file-password --in plain.bin --out sealed-aad.skp --password-file password.bin --aad-text record:v1
+anosecurekit verify-file-password --in sealed-aad.skp --password-file password.bin --aad-text record:v1
+anosecurekit open-file-password --in sealed-aad.skp --out restored-skp-aad.bin --password-file password.bin --aad-text record:v1
 ```
 
 ## Common File Recipes
 
+Run this separate sequence in a fresh private directory with synthetic
+`plain.bin` and `password.bin`. Put the exact nonempty password bytes in
+`password.bin`. The CLI reads them without trimming or environment lookup.
+Keep the input, credentials, and output directory private. Use the same exact
+AAD bytes when sealing, verifying, and opening a given file.
+
 ```sh
-# Seal and open a file with a generated key file.
-anosecurekit keygen --out key.hex
-anosecurekit seal-file --in plain.bin --out plain.bin.skf --key-file key.hex
-anosecurekit open-file --in plain.bin.skf --out plain.bin --key-file key.hex
+anosecurekit keygen --out recipe-key.hex
+anosecurekit seal-file --in plain.bin --out recipe-sealed.skf --key-file recipe-key.hex
+anosecurekit verify-file --in recipe-sealed.skf --key-file recipe-key.hex
+anosecurekit open-file --in recipe-sealed.skf --out recipe-restored-skf.bin --key-file recipe-key.hex
 
-# Bind authenticated context with AAD. Use the same AAD when opening.
-anosecurekit seal-file --in plain.bin --out plain.bin.skf --key-file key.hex --aad-text record:v1
-anosecurekit open-file --in plain.bin.skf --out plain.bin --key-file key.hex --aad-text record:v1
+anosecurekit seal-file --in plain.bin --out recipe-sealed-aad.skf --key-file recipe-key.hex --aad-text record:v1
+anosecurekit verify-file --in recipe-sealed-aad.skf --key-file recipe-key.hex --aad-text record:v1
+anosecurekit open-file --in recipe-sealed-aad.skf --out recipe-restored-aad.bin --key-file recipe-key.hex --aad-text record:v1
 
-# Use raw password bytes from a file; no trimming or env lookup occurs.
-anosecurekit seal-file-password --in plain.bin --out plain.bin.skp --password-file password.bin
-anosecurekit open-file-password --in plain.bin.skp --out plain.bin --password-file password.bin
+anosecurekit seal-file-password --in plain.bin --out recipe-sealed.skp --password-file password.bin
+anosecurekit verify-file-password --in recipe-sealed.skp --password-file password.bin
+anosecurekit open-file-password --in recipe-sealed.skp --out recipe-restored-skp.bin --password-file password.bin
+```
 
-# Verify before restore without creating a plaintext output file.
-anosecurekit verify-file --in plain.bin.skf --key-file key.hex
-anosecurekit verify-file-password --in plain.bin.skp --password-file password.bin
+In a POSIX shell, continue with stdin input and fresh CLI-managed output paths.
 
-# Pipe binary data through stdin/stdout.
-anosecurekit seal-file --in - --out - --key-file key.hex < plain.bin > plain.bin.skf
-anosecurekit open-file --in - --out - --key-file key.hex < plain.bin.skf > plain.bin
+```sh
+anosecurekit seal-file --in - --out recipe-sealed-stdin.skf --key-file recipe-key.hex < plain.bin
+anosecurekit open-file --in - --out recipe-restored-stdin.bin --key-file recipe-key.hex < recipe-sealed-stdin.skf
 ```
 
 ## Behavior
@@ -128,9 +152,13 @@ exactly, without trimming or normalization; empty password files are rejected.
 
 Every CLI command that writes to a file creates a random temporary file with an
 operating-system exclusive open, writes and flushes that file, and commits it to
-the requested path only after the command succeeds. On POSIX systems, CLI output
-files are created with mode `0600`. Existing destinations are never overwritten.
-The caller owns stdout and any destination connected to it.
+the requested path only after the command succeeds. On POSIX systems the CLI
+requests mode `0600` for new files, so those permissions are the maximum and
+a restrictive umask can reduce them. Existing destinations keep their
+permissions and are never overwritten. On Windows, protect files and directories with restrictive ACLs.
+The shell or caller controls stdout destinations and their permissions. Shell
+redirection can create or truncate a file before the CLI starts, even with
+`--verified-stdout`.
 If removing the temporary hard link fails after commit, the command reports an
 error even though the final file already exists. Persistent cleanup failure may
 also leave the private temporary file. Check output state before retrying; CLI
@@ -159,25 +187,33 @@ must provide exactly one input source and one key source or password source.
 require exactly one output destination. `verify-file` and `verify-file-password`
 take no output option, authenticate the whole file, discard recovered plaintext,
 write nothing to stdout on success, and report success or failure through the
-process exit code: 0 on success, 1 on failure. For `seal-file`, `open-file`,
-`seal-file-password`, and
+process exit code: 0 on success, 1 on failure. Verification authenticates only
+the bytes supplied to that invocation. A later open must authenticate the input
+it actually reads, which may have changed.
+
+For `seal-file`, `open-file`, `seal-file-password`, and
 `open-file-password`, `--in -` reads from stdin and `--out -` writes raw binary
 output to stdout. For verification commands, `--in -` reads the sealed file from
 stdin. At most one AAD option may be provided. The CLI supports explicit password prompts as described below; it does not expose
 password text arguments or environment-variable key loading.
 
-Use `--verified-stdout` once with `open-file --out -` or
-`open-file-password --out -` to withhold stdout until complete-file
+Use `--verified-stdout` only with `open-file --out -` or
+`open-file-password --out -`. Supply it once to withhold stdout until complete-file
 authentication and structural validation succeed. This works with a sealed
 file path or `--in -`. Without the flag, an open command may emit individually
-authenticated chunks before discovering a failure later in the file.
+authenticated chunks before discovering a failure later in the file. Stage
+streamed plaintext privately and treat it as provisional until the whole input
+has authenticated and the producer and consumer have both completed successfully.
+Discard staged output on failure or cancellation.
 
 Verified stdout requires Linux and a filesystem with `O_TMPFILE` support
 in `TMPDIR` (default `/tmp`), with space for the restored plaintext. The CLI
 uses an anonymous, private staging file and fails closed if it cannot create
-one. Windows and macOS reject the option. If stdout fails once delivery starts,
-the command reports an error and any delivered bytes remain with the caller.
-Releasing temporary storage does not guarantee physical erasure.
+one. Windows and macOS reject the option. Delivery to stdout can still fail
+partway. The command reports a write error and any bytes already delivered
+remain with the caller. Check the destination before retrying. The caller is
+responsible for publishing staged output after success. Releasing temporary
+storage does not guarantee physical erasure.
 
 `hmac-sha256` accepts an arbitrary strict hex key and either text or file input.
 `hkdf-sha256` accepts strict hex key material and salt, accepts `info` as either
@@ -203,8 +239,8 @@ For automation, treat stdout from file commands as binary, check the process
 exit code before trusting output, and read diagnostics from stderr. Use
 `verify-file` or `verify-file-password` when a backup or deployment pipeline
 needs authentication verification without creating a plaintext output file.
-Output paths are never overwritten; choose a fresh destination or remove old
-files before running commands that take `--out`. Wrong keys, wrong passwords,
+Choose a fresh destination for each CLI-managed file output, including retries.
+Keep the original input and previous results. Wrong keys, wrong passwords,
 changed AAD, modified nonces, modified ciphertext, and modified tags all fail
 with the same generic authentication failure. Malformed packet or file structure
 may fail separately with invalid packet or file diagnostics.
