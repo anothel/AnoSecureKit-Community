@@ -53,24 +53,20 @@ void seal_stream_payload(
 	{
 		in.read(reinterpret_cast<char *>(buffer.data()), static_cast<std::streamsize>(buffer.size()));
 		const std::streamsize read_count = in.gcount();
-		if (read_count < 0)
-		{
-			throw_backend_failure("File read failed");
-		}
-		if (!in.eof() && in.fail())
+		if (read_count < 0 || in.bad() || (in.fail() && !in.eof()))
 		{
 			throw_backend_failure("File read failed");
 		}
 
 		const auto plaintext_size = static_cast<std::uint32_t>(read_count);
 		bool is_final = plaintext_size < kChunkSize;
-		if (!is_final && in.peek() == std::char_traits<char>::eof())
+		if (!is_final)
 		{
-			if (in.bad())
+			is_final = in.peek() == std::char_traits<char>::eof();
+			if (in.bad() || (in.fail() && !in.eof()))
 			{
 				throw_backend_failure("File read failed");
 			}
-			is_final = true;
 		}
 		const RecordHeader record = make_record_header(chunk_index, plaintext_size, is_final ? kFinal : kNotFinal);
 		const auto nonce = make_nonce(nonce_prefix, chunk_index);
