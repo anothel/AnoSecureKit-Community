@@ -8,6 +8,7 @@
 #include <initializer_list>
 #include <iterator>
 #include <sstream>
+#include <streambuf>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -194,7 +195,204 @@ void expect_invalid_packet(auto &&func)
 	expect_error(std::forward<decltype(func)>(func), anosecurekit::error_code::invalid_packet);
 }
 
+constexpr std::size_t seal_chunk_size = 1024u * 1024u;
+
+enum class SealInputFault
+{
+	short_read,
+	read_exception,
+	lookahead_exception,
+	lookahead_error
+};
+
+struct SyntheticReadError
+{
+};
+
+class FaultingSealInput : public std::streambuf
+{
+public:
+	FaultingSealInput(std::size_t size, SealInputFault fault)
+	    : remaining_(size), fault_(fault)
+	{
+	}
+
+	std::istream stream{this};
+
+protected:
+	std::streamsize xsgetn(char *data, std::streamsize count) override
+	{
+		const auto copied = std::min(remaining_, static_cast<std::size_t>(count));
+		std::fill_n(data, copied, 'p');
+		remaining_ -= copied;
+		if (copied < static_cast<std::size_t>(count))
+		{
+			if (fault_ == SealInputFault::short_read)
+			{
+				stream.setstate(std::ios::badbit);
+			}
+			if (fault_ == SealInputFault::read_exception)
+			{
+				throw SyntheticReadError{};
+			}
+		}
+		return static_cast<std::streamsize>(copied);
+	}
+
+	int_type underflow() override
+	{
+		if (fault_ == SealInputFault::lookahead_exception)
+		{
+			throw SyntheticReadError{};
+		}
+		if (fault_ == SealInputFault::lookahead_error)
+		{
+			stream.setstate(std::ios::badbit);
+			return traits_type::to_int_type('p');
+		}
+		return remaining_ == 0 ? traits_type::eof() : traits_type::to_int_type('p');
+	}
+
+private:
+	std::size_t remaining_;
+	SealInputFault fault_;
+};
+
+class FileSealInputTest : public testing::TestWithParam<bool>
+{
+protected:
+	void seal(std::istream &input, std::ostream &output) const
+	{
+		if (GetParam())
+		{
+			anosecurekit::seal_file_with_password(input, output, password_);
+		}
+		else
+		{
+			anosecurekit::seal_file(input, output, key_);
+		}
+	}
+
+	void open(std::istream &input, std::ostream &output) const
+	{
+		if (GetParam())
+		{
+			anosecurekit::open_file_with_password(input, output, password_);
+		}
+		else
+		{
+			anosecurekit::open_file(input, output, key_);
+		}
+	}
+
+	void expect_read_failure(std::istream &input, std::ostream &output) const
+	{
+		try
+		{
+			seal(input, output);
+			ADD_FAILURE() << "expected anosecurekit::error";
+		}
+		catch (const anosecurekit::error &ex)
+		{
+			EXPECT_EQ(ex.code(), anosecurekit::error_code::backend_failure);
+			EXPECT_STREQ(ex.what(), "File read failed");
+		}
+	}
+
+private:
+	const anosecurekit::bytes password_ = bytes_from_text("test password");
+	const anosecurekit::key256 key_ = key_from_seed(0x26);
+};
+
 } // namespace
+
+TEST_P(FileSealInputTest, RoundTripsCleanInput)
+{
+	for (const std::size_t size : {std::size_t{0}, std::size_t{31}, seal_chunk_size, seal_chunk_size + 31})
+	{
+		SCOPED_TRACE(size);
+		const auto payload = string_from_bytes(patterned_bytes(size, 11u));
+		std::istringstream input(payload);
+		std::ostringstream sealed;
+		ASSERT_NO_THROW(seal(input, sealed));
+		EXPECT_TRUE(input.eof());
+		EXPECT_FALSE(input.bad());
+
+		std::istringstream sealed_input(sealed.str());
+		std::ostringstream plaintext;
+		ASSERT_NO_THROW(open(sealed_input, plaintext));
+		EXPECT_EQ(plaintext.str(), payload);
+	}
+}
+
+TEST_P(FileSealInputTest, RejectsShortReadWithInputError)
+{
+	FaultingSealInput input(seal_chunk_size + 31, SealInputFault::short_read);
+	std::ostringstream provisional;
+	expect_read_failure(input.stream, provisional);
+	EXPECT_TRUE(input.stream.bad());
+	EXPECT_TRUE(input.stream.eof());
+	EXPECT_EQ(input.stream.gcount(), 31);
+
+	// The caller must discard this partial result, which includes an earlier record.
+	EXPECT_GT(provisional.view().size(), seal_chunk_size);
+	std::istringstream sealed(provisional.str());
+	std::ostringstream plaintext;
+	expect_invalid_packet([&] { open(sealed, plaintext); });
+	EXPECT_EQ(plaintext.str(), std::string(seal_chunk_size, 'p'));
+}
+
+TEST_P(FileSealInputTest, RejectsFullChunkLookaheadError)
+{
+	for (const auto fault : {SealInputFault::lookahead_exception, SealInputFault::lookahead_error})
+	{
+		SCOPED_TRACE(static_cast<int>(fault));
+		FaultingSealInput input(seal_chunk_size, fault);
+		std::ostringstream provisional;
+		expect_read_failure(input.stream, provisional);
+		EXPECT_TRUE(input.stream.bad());
+		// Only the file header can have been written.
+		EXPECT_FALSE(provisional.view().empty());
+		EXPECT_LT(provisional.view().size(), seal_chunk_size);
+	}
+}
+
+TEST_P(FileSealInputTest, PreservesCallerInputExceptions)
+{
+	for (const auto fault : {SealInputFault::read_exception, SealInputFault::lookahead_exception})
+	{
+		SCOPED_TRACE(static_cast<int>(fault));
+		const auto size = fault == SealInputFault::read_exception ? 31u : seal_chunk_size;
+		FaultingSealInput input(size, fault);
+		input.stream.exceptions(std::ios::badbit);
+		std::ostringstream provisional;
+		EXPECT_THROW(seal(input.stream, provisional), SyntheticReadError);
+		EXPECT_TRUE(input.stream.bad());
+		EXPECT_LT(provisional.view().size(), seal_chunk_size);
+	}
+}
+
+TEST_P(FileSealInputTest, PreservesCallerEofExceptions)
+{
+	std::istringstream short_input("short input");
+	short_input.exceptions(std::ios::failbit);
+	std::ostringstream short_output;
+	EXPECT_THROW(seal(short_input, short_output), std::ios_base::failure);
+	EXPECT_TRUE(short_input.eof());
+	EXPECT_TRUE(short_input.fail());
+	EXPECT_FALSE(short_input.bad());
+
+	std::istringstream full_input(std::string(seal_chunk_size, 'p'));
+	full_input.exceptions(std::ios::eofbit);
+	std::ostringstream full_output;
+	EXPECT_THROW(seal(full_input, full_output), std::ios_base::failure);
+	EXPECT_TRUE(full_input.eof());
+	EXPECT_FALSE(full_input.bad());
+}
+
+INSTANTIATE_TEST_SUITE_P(Formats, FileSealInputTest, testing::Bool(), [](const testing::TestParamInfo<bool> &info) {
+	return info.param ? "SKP1" : "SKF1";
+});
 
 TEST(File, RoundTripsSmallFile)
 {
