@@ -129,3 +129,61 @@ original filename, directory tree, timestamps, permissions or ACLs as
 authenticated file metadata. Keep any required metadata in a separately managed
 trusted record. Select the destination yourself and validate the recorded paths
 and permissions before applying them. See the [format specification](FORMAT.md).
+
+## Handle failures and retry safely
+
+For the CLI, a normal success returns exit code `0`. Usage errors and caught
+operational failures return `1` with a diagnostic on stderr. Treat stderr as
+human-readable text. Use the exit status and inspect the destination before
+retrying. Termination by the operating system or a signal may produce a
+different process status. In C++, inspect `anosecurekit::error::code()` for
+library errors. Caller-enabled stream exceptions can propagate separately.
+See the [CLI reference](CLI.md#behavior) and the
+[public API policy](PUBLIC_API_POLICY.md).
+
+| Situation | Reported behavior | Possible output state | Safe recovery action |
+| --- | --- | --- | --- |
+| Invalid input or usage | CLI usage or option diagnostics and exit `1`. SDK examples include `invalid_input` for an empty password or an existing destination, and `invalid_encoding` for strict decoding failures. | CLI option rejection occurs before managed output starts. An existing managed destination is preserved. A shell can already have created or truncated a redirected file. An SDK error code alone cannot identify when output stopped. | Correct the command, input or credential source. Keep the original and prior results. Try again with a fresh private named destination. |
+| Authentication failure | CLI exit `1` with a generic diagnostic. The SDK reports `authentication_failed`. A wrong credential, different or missing AAD, or altered authenticated bytes can produce the same failure. | File verification produces no plaintext output. A managed open has yet to commit. A caller-owned stream or default file stdout may already contain earlier bytes. | Preserve the ciphertext and prior outputs. Check the recorded credential and exact AAD through authorized custody, and check the expected ciphertext copy. Discard private provisional output and retry only once you have a trusted input and matching material. |
+| Malformed or unsupported data | CLI exit `1`. The SDK reports `invalid_packet` for structural errors such as an unsupported header, truncated record or trailing data. | A managed open has yet to commit. A late error may leave earlier bytes in caller-owned output. | Preserve the input. Confirm the format and version from the producing workflow or retrieve a known intact copy. Avoid treating partial output as recovered data. |
+| I/O or backend failure before commit | CLI exit `1` for a reported failure. The SDK reports `backend_failure` for detected errors such as failed file reads or writes and backend operations. Caller stream exceptions can propagate. | The operation has not published the managed destination. A pre-existing or racing destination is preserved where the no-overwrite commit applies. Cleanup is best effort, so a private temporary file can remain. | Keep the original and prior results. Check the directory, free space, permissions, input readability and backend as applicable. Keep leftover staging private and handle it under your local policy. Retry from the beginning with a fresh path. |
+| Error during cleanup or sync after commit | A temporary-link removal failure after publication can report CLI exit `1` or SDK `backend_failure`. An SDK path commit can also report `backend_failure` if the supported parent-directory sync fails after publication. CLI commands that delegate to the SDK path operation inherit that behavior. The separate CLI output helper does not sync the parent directory. | The final path can already exist and a temporary link can remain. Presence alone does not establish that the command completed or that the file is durable. | Keep the result private and inspect both the final destination and staging state. For ciphertext, authenticate the candidate and independently restore it before relying on it. For restored plaintext, compare it with a trusted reference or a successful fresh restore. Use a new private path if retrying. |
+| Caller-owned output from a stream or default file stdout | A later error can throw from the SDK or result in CLI exit `1` when the CLI catches it. | A seal can leave partial ciphertext. File open can leave individually authenticated records before the full file is accepted. Incremental `SKT1` decrypt can produce unauthenticated plaintext before successful `finalize(tag)`. The library cannot roll back bytes the caller already accepted. | Stage output privately. Require successful final authentication where applicable and successful completion of the producer and the receiving stream or consumer before publishing. Discard provisional bytes on failure and use fresh input and output streams and staging on retry. |
+| Verified stdout setup or delivery failure | On supported Linux filesystems, `--verified-stdout` reports a caught staging or delivery failure with exit `1`. It fails closed when anonymous staging is unsupported or cannot be created. | Delivery starts only after full file authentication and structural validation. Failure during the copy or when closing staging can leave some or all plaintext with the receiver. A shell redirect can affect its destination independently. | Keep the receiver private and check both endpoints. Discard the provisional result after a failure and restart to a fresh destination. Prefer named output for restoration. See [verified stdout requirements](CLI.md#behavior). |
+| Cancellation or terminal trouble | At `--password-prompt`, Ctrl-C, Ctrl-D and Ctrl-Z cancel with exit `1`. The prompt attempts to restore terminal modes on normal completion, cancellation and caught errors. Forced termination, external signals or console loss can prevent restoration. | Prompt cancellation occurs before AnoSecureKit creates operation output. Interruption elsewhere can leave temporary, provisional or already committed output. | Check and restore the terminal or start a fresh one before entering a secret again. Inspect the destination, preserve originals and previous results, and discard private provisional bytes before retrying. |
+| SDK context state is uncertain after an exception | The error follows the failing operation or caller stream. Packet contexts depend on their `begin`, `update` and `finalize` state. A wrong tag length or authentication failure during `packet_decryptor::finalize(tag)` ends that context. | A context or stream may have advanced, and previously returned or written bytes may remain provisional. Verification consumes input from its current position. | Start with a fresh packet context, fresh streams at the intended starting position and a fresh private destination. Replay the complete input. Avoid resuming an interrupted packet or relying on a cleared stream flag to restore its prior state. |
+
+An error alone cannot establish that the destination is absent. Inspect it and
+preserve prior results before choosing a new path. Discarding provisional
+output or cleaning up staging means releasing it according to your storage
+policy. It does not guarantee physical erasure. See the
+[file output rules](SECURITY_MODEL.md#file-output-safety) and the
+[public verification API](PUBLIC_FILE_VERIFICATION_API.md).
+
+### Evidence limits
+
+- **ASK-39, seal input reads.** In the merged source, clean EOF can finish an
+  empty or short final chunk. An observed bad stream state, including bad state
+  combined with EOF, or a non-EOF failure during the read or lookahead is
+  rejected. Caller-enabled exceptions may propagate. Existing stream
+  regressions cover both formats. The original pre-fix failure run is
+  missing from the available evidence. Existing named-path fault coverage
+  addresses ordinary read failures and destination preservation. The exact
+  combined read or lookahead fault through managed named output remains
+  unverified. See
+  [the seal input code](../src/file.cpp#L38-L87),
+  [stream regressions](../tests/file_test.cpp#L309-L395),
+  [managed-output regressions](../tests/io/check_faults.py#L70-L110), and
+  [Community issue #30](https://github.com/anothel/AnoSecureKit-Community/issues/30).
+- **ASK-37, sealing input buffer lifetime.** The proposed explicit cleanup
+  of the sealing plaintext input buffer remains unimplemented. Keep the
+  recovery host and any plaintext staging private. See
+  [Community issue #28](https://github.com/anothel/AnoSecureKit-Community/issues/28).
+- **CLI output completion (C-IO1).** Existing verified-stdout coverage
+  includes a full sink and a closed pipe. The file streaming path checks
+  stdout after flushing. End-of-output error reporting for ordinary
+  non-file stdout paths, including packet results sent to stdout, remains
+  unresolved. A producer's exit status alone cannot confirm receipt or
+  durable storage by the consumer. See
+  [verified stdout regressions](../tests/cli/check_verified_stdout.py#L168-L185)
+  and [Community issue #36](https://github.com/anothel/AnoSecureKit-Community/issues/36).
