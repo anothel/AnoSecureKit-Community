@@ -75,6 +75,83 @@ function(_anosecurekit_require_fuzz_regex description pattern)
   endif()
 endfunction()
 
+# Scope the assertions to each package job and compare complete step bodies.
+# A matching command elsewhere cannot cover an unguarded upload.
+function(_anosecurekit_check_package_upload job name interpreter runner)
+  string(REGEX MATCH "\n  ${job}:\n(    [^\n]*\n|\n)+" _job "${_anosecurekit_workflow}")
+  string(REGEX MATCHALL
+    "\n      - name: (Validate|Upload) package artifacts\n(        [^\n]*\n)+"
+    _steps "${_job}")
+  list(LENGTH _steps _count)
+  if(NOT _count EQUAL 2)
+    message(FATAL_ERROR "Mandatory package job ${job} must have one validator and one upload")
+  endif()
+
+  string(CONCAT _validator
+    "\n      - name: Validate package artifacts\n"
+    "        run: ${interpreter} .github/scripts/validate_package_artifacts.py build\n")
+  string(CONCAT _upload
+    "\n      - name: Upload package artifacts\n"
+    "        uses: actions/upload-artifact@v7\n"
+    "        with:\n"
+    "          name: ${name}\n"
+    "          path: |\n"
+    "            build/package-check/artifacts/*.zip\n"
+    "            build/package-check/artifacts/*.tar.gz\n"
+    "          if-no-files-found: error\n")
+  list(GET _steps 0 _first)
+  list(GET _steps 1 _second)
+  string(FIND "${_job}" "${_validator}${_upload}" _adjacent)
+  if(NOT _first STREQUAL _validator OR NOT _second STREQUAL _upload OR _adjacent EQUAL -1)
+    message(FATAL_ERROR "Mandatory package upload in ${job} must immediately follow its validator and fail closed")
+  endif()
+
+  if(job STREQUAL "build")
+    set(_matrix [=[
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            compiler: gcc
+            build_type: Release
+          - os: ubuntu-latest
+            compiler: clang
+            build_type: Release
+          - os: ubuntu-latest
+            compiler: gcc
+            build_type: Debug
+          - os: windows-latest
+            compiler: msvc
+            build_type: Release
+
+    steps:
+]=])
+    string(FIND "${_job}" "\n${_matrix}" _profiles)
+  else()
+    string(FIND "${_job}" "\n    runs-on: ${runner}\n\n    steps:\n" _profiles)
+  endif()
+  if(_profiles EQUAL -1)
+    message(FATAL_ERROR "Mandatory package profiles changed in ${job}")
+  endif()
+endfunction()
+
+string(REGEX MATCHALL "\n      - name: Upload package artifacts\n" _package_uploads "${_anosecurekit_workflow}")
+list(LENGTH _package_uploads _package_upload_count)
+if(NOT _package_upload_count EQUAL 5)
+  message(FATAL_ERROR "Mandatory package workflow must define five uploads")
+endif()
+
+_anosecurekit_check_package_upload(build
+  [=[anosecurekit-${{ matrix.os }}-${{ matrix.compiler }}-${{ matrix.build_type }}-packages]=]
+  [=[${{ runner.os == 'Windows' && 'python' || 'python3' }}]=] "")
+_anosecurekit_check_package_upload(install-only anosecurekit-ubuntu-gcc-release-install-only-packages python3 ubuntu-latest)
+_anosecurekit_check_package_upload(linux-static anosecurekit-ubuntu-gcc-release-static-packages python3 ubuntu-latest)
+_anosecurekit_check_package_upload(windows-shared anosecurekit-windows-msvc-release-shared-packages python windows-latest)
+_anosecurekit_check_package_upload(macos-package anosecurekit-macos-clang-release-packages python3 macos-latest)
+
 _anosecurekit_require_workflow_text("tag trigger" "tags:")
 _anosecurekit_require_workflow_text("v tag pattern" "- 'v*'")
 _anosecurekit_require_workflow_text("default read-only token permission" "permissions:\n  contents: read")

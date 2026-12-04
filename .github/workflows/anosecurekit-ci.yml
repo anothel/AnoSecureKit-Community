@@ -85,6 +85,9 @@ jobs:
       - name: Package check
         run: cmake --build build --config ${{ matrix.build_type }} --target package-check
 
+      - name: Validate package artifacts
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/validate_package_artifacts.py build
+
       - name: Upload package artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -92,6 +95,7 @@ jobs:
           path: |
             build/package-check/artifacts/*.zip
             build/package-check/artifacts/*.tar.gz
+          if-no-files-found: error
 
   install-only:
     name: ubuntu-latest gcc Release install-only
@@ -118,6 +122,9 @@ jobs:
       - name: Package check
         run: cmake --build build --config Release --target package-check
 
+      - name: Validate package artifacts
+        run: python3 .github/scripts/validate_package_artifacts.py build
+
       - name: Upload package artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -125,6 +132,7 @@ jobs:
           path: |
             build/package-check/artifacts/*.zip
             build/package-check/artifacts/*.tar.gz
+          if-no-files-found: error
 
       - name: Verify package files
         run: |
@@ -171,6 +179,9 @@ jobs:
       - name: Package check
         run: cmake --build build --config Release --target package-check
 
+      - name: Validate package artifacts
+        run: python3 .github/scripts/validate_package_artifacts.py build
+
       - name: Upload package artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -178,6 +189,7 @@ jobs:
           path: |
             build/package-check/artifacts/*.zip
             build/package-check/artifacts/*.tar.gz
+          if-no-files-found: error
 
       - name: Verify static package files
         run: |
@@ -228,6 +240,9 @@ jobs:
       - name: Shared ABI and installed consumer gates
         run: cmake --build build --config Release --target shared-symbol-check shared-package-check
 
+      - name: Validate package artifacts
+        run: python .github/scripts/validate_package_artifacts.py build
+
       - name: Upload package artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -235,6 +250,7 @@ jobs:
           path: |
             build/package-check/artifacts/*.zip
             build/package-check/artifacts/*.tar.gz
+          if-no-files-found: error
 
       - name: Verify shared package files
         shell: pwsh
@@ -355,6 +371,9 @@ jobs:
       - name: Package check
         run: cmake --build build --config Release --target package-check
 
+      - name: Validate package artifacts
+        run: python3 .github/scripts/validate_package_artifacts.py build
+
       - name: Upload package artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -362,6 +381,7 @@ jobs:
           path: |
             build/package-check/artifacts/*.zip
             build/package-check/artifacts/*.tar.gz
+          if-no-files-found: error
 
   skp1-fuzz:
     if: >-
