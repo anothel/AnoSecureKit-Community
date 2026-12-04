@@ -648,10 +648,21 @@ if(ANOSECUREKIT_BUILD_TESTS)
     endif()
     list(APPEND _anosecurekit_check_dependencies anosecurekit_cli)
     find_package(Python3 3.7 REQUIRED COMPONENTS Interpreter)
+    add_executable(anosecurekit_cli_secret_storage_tests tests/cli/secret_storage_test.cpp)
+    target_link_libraries(anosecurekit_cli_secret_storage_tests PRIVATE GTest::gtest_main)
+    target_compile_features(anosecurekit_cli_secret_storage_tests PRIVATE cxx_std_20)
+    target_compile_options(anosecurekit_cli_secret_storage_tests PRIVATE ${_anosecurekit_compile_options})
+    add_test(NAME Cli.SecretStorage COMMAND anosecurekit_cli_secret_storage_tests)
+    list(APPEND _anosecurekit_check_dependencies anosecurekit_cli_secret_storage_tests)
+
+    set(_anosecurekit_secret_input_args)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+      list(APPEND _anosecurekit_secret_input_args $<TARGET_FILE:anosecurekit_io_driver>)
+    endif()
     add_test(NAME Cli.SecretInput
       COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/check_secret_input.py
-        $<TARGET_FILE:anosecurekit_cli>)
+        $<TARGET_FILE:anosecurekit_cli> ${_anosecurekit_secret_input_args})
     set_tests_properties(Cli.SecretInput PROPERTIES TIMEOUT 180)
 
     add_test(NAME Cli.VerifiedStdout
