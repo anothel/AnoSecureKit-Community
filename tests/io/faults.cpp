@@ -10,6 +10,7 @@
 #include <string>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 namespace
@@ -57,6 +58,59 @@ bool directory(int fd)
 	struct stat st{};
 	return ::fstat(fd, &st) == 0 && S_ISDIR(st.st_mode);
 }
+
+bool check_exec_inheritance(int fd)
+{
+	// Both controls refer to the same synthetic object as the SDK descriptor.
+	const int inheritable = ::fcntl(fd, F_DUPFD, 3);
+	if (inheritable == -1)
+		return false;
+	const int cloexec = ::fcntl(fd, F_DUPFD_CLOEXEC, 3);
+	bool passed = false;
+	if (cloexec != -1)
+	{
+		auto target_arg = std::to_string(fd);
+		auto inheritable_arg = std::to_string(inheritable);
+		auto cloexec_arg = std::to_string(cloexec);
+		char program[] = "anosecurekit_io_driver";
+		char mode[] = "check-inheritance";
+		char *const args[] = {program, mode, target_arg.data(), inheritable_arg.data(), cloexec_arg.data(), nullptr};
+		char *const env[] = {nullptr};
+		const pid_t child = ::fork();
+		if (child == 0)
+		{
+			::execve("/proc/self/exe", args, env);
+			::_exit(127);
+		}
+		if (child > 0)
+		{
+			int status = 0;
+			pid_t waited;
+			do
+			{
+				waited = ::waitpid(child, &status, 0);
+			} while (waited == -1 && errno == EINTR);
+			passed = waited == child && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+		}
+		passed = (::syscall(SYS_close, cloexec) == 0) && passed;
+	}
+	return (::syscall(SYS_close, inheritable) == 0) && passed;
+}
+
+void record_inheritance(int fd, int flags, const char *report, char success, char failure)
+{
+	// Inspect immediately after open, before control returns to the SDK.
+	const int descriptor_flags = ::fcntl(fd, F_GETFD);
+	const bool passed = check_exec_inheritance(fd) && (flags & O_CLOEXEC) &&
+	                    descriptor_flags != -1 && (descriptor_flags & FD_CLOEXEC);
+	const char result = passed ? success : failure;
+	const long report_fd = ::syscall(SYS_openat, AT_FDCWD, report, O_WRONLY | O_APPEND | O_CLOEXEC);
+	if (report_fd >= 0)
+	{
+		::syscall(SYS_write, report_fd, &result, 1);
+		::syscall(SYS_close, report_fd);
+	}
+}
 } // namespace
 extern "C" int open(const char *path, int flags, ...)
 {
@@ -72,6 +126,14 @@ extern "C" int open(const char *path, int flags, ...)
 	if (hit(anonymous ? "stage-open" : ((flags & O_CREAT) ? "open" : "directory-open"), owned(path)))
 		return -1;
 	const int fd = next<int (*)(const char *, int, ...)>("open")(path, flags, mode);
+	const char *report = setting("ASK_IO_INHERITANCE_REPORT");
+	if (fd >= 0 && *report && !anonymous && owned(path))
+	{
+		if ((flags & (O_CREAT | O_EXCL)) == (O_CREAT | O_EXCL) && descriptor(fd, true))
+			record_inheritance(fd, flags, report, 'O', 'o');
+		else if (!std::strcmp(path, setting("ASK_IO_ROOT")) && directory(fd))
+			record_inheritance(fd, flags, report, 'D', 'd');
+	}
 	if (fd >= 0 && anonymous && hit("stage-inspect", owned(path)))
 	{
 		struct stat st{};
