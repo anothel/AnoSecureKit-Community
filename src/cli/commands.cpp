@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "commands.hpp"
+#include "secret_storage.hpp"
 
 #include "anosecurekit/anosecurekit.hpp"
 
@@ -42,6 +43,11 @@
 
 namespace
 {
+
+using anosecurekit::cli::detail::secret_array;
+using anosecurekit::cli::detail::secret_buffer;
+using anosecurekit::cli::detail::wipe_secret;
+using secret_key = secret_array<anosecurekit::key256{}.size()>;
 
 void print_help()
 {
@@ -340,35 +346,33 @@ bool is_arg(char *arg, std::string_view expected)
 	return std::string_view(arg) == expected;
 }
 
-bool is_hex_char(char ch)
+int hex_nibble(char ch)
 {
-	return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
+	if (ch >= '0' && ch <= '9')
+		return ch - '0';
+	if (ch >= 'a' && ch <= 'f')
+		return ch - 'a' + 10;
+	if (ch >= 'A' && ch <= 'F')
+		return ch - 'A' + 10;
+	return -1;
 }
 
-anosecurekit::key256 key_from_hex(std::string_view text)
+void key_from_hex(std::string_view text, anosecurekit::key256 &key)
 {
-	if (text.size() != 64)
-	{
+	if (text.size() != key.size() * 2)
 		throw std::runtime_error("key must be 64 hex characters");
-	}
-	for (const char ch : text)
-	{
-		if (!is_hex_char(ch))
-		{
-			throw std::runtime_error("key must be 64 hex characters");
-		}
-	}
 
-	const anosecurekit::bytes decoded = anosecurekit::hex_decode(text);
-	anosecurekit::key256 key{};
 	for (std::size_t index = 0; index < key.size(); ++index)
 	{
-		key[index] = decoded[index];
+		const int high = hex_nibble(text[index * 2]);
+		const int low = hex_nibble(text[index * 2 + 1]);
+		if (high < 0 || low < 0)
+			throw std::runtime_error("key must be 64 hex characters");
+		key[index] = static_cast<std::byte>((high << 4) | low);
 	}
-	return key;
 }
 
-std::string trim_ascii_whitespace(std::string_view text)
+std::string_view trim_ascii_whitespace(std::string_view text)
 {
 	const auto is_space = [](char ch) {
 		return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == '\f' || ch == '\v';
@@ -386,7 +390,7 @@ std::string trim_ascii_whitespace(std::string_view text)
 		--last;
 	}
 
-	return std::string(text.substr(first, last - first));
+	return text.substr(first, last - first);
 }
 
 anosecurekit::bytes read_file(const std::filesystem::path &path)
@@ -420,54 +424,51 @@ anosecurekit::bytes read_file(const std::filesystem::path &path)
 	return bytes;
 }
 
-anosecurekit::bytes password_from_file(const std::filesystem::path &path)
+secret_buffer<> read_credential_file(const std::filesystem::path &path)
 {
-	anosecurekit::bytes password = read_file(path);
-	if (password.empty())
+	std::ifstream in(path, std::ios::binary);
+	if (!in)
+		throw std::runtime_error("failed to open input file");
+
+	secret_buffer<> bytes;
+	try
 	{
-		throw std::runtime_error("password must not be empty");
+		for (auto it = std::istreambuf_iterator<char>(in), end = std::istreambuf_iterator<char>(); it != end; ++it)
+			bytes.push_back(static_cast<std::byte>(static_cast<unsigned char>(*it)));
 	}
+	catch (const std::ios_base::failure &)
+	{
+		throw std::runtime_error("failed to read input file");
+	}
+	if (!in.good() && !in.eof())
+		throw std::runtime_error("failed to read input file");
+	return bytes;
+}
+
+secret_buffer<> password_from_file(const std::filesystem::path &path)
+{
+	auto password = read_credential_file(path);
+	if (password.empty())
+		throw std::runtime_error("password must not be empty");
 	return password;
 }
 
-anosecurekit::key256 key_from_file(const std::filesystem::path &path)
+void key_from_file(const std::filesystem::path &path, anosecurekit::key256 &key)
 {
-	const anosecurekit::bytes key_bytes = read_file(path);
-	std::string text;
-	text.reserve(key_bytes.size());
-	for (const std::byte byte : key_bytes)
-	{
-		text.push_back(static_cast<char>(std::to_integer<unsigned char>(byte)));
-	}
-	return key_from_hex(trim_ascii_whitespace(text));
+	const auto storage = read_credential_file(path);
+	const auto bytes = storage.bytes();
+	const auto text = bytes.empty()
+	                      ? std::string_view{}
+	                      : std::string_view(reinterpret_cast<const char *>(bytes.data()), bytes.size());
+	key_from_hex(trim_ascii_whitespace(text), key);
 }
 
-anosecurekit::key256 key_from_option(std::string_view option, std::string_view value)
+void key_from_option(std::string_view option, std::string_view value, anosecurekit::key256 &key)
 {
-	if (option == "--key-hex")
-	{
-		return key_from_hex(value);
-	}
-	if (option == "--key-file")
-	{
-		return key_from_file(std::filesystem::path(value));
-	}
-
-	throw std::runtime_error("unsupported command");
-}
-
-anosecurekit::key256 wrapping_key_from_option(std::string_view option, std::string_view value)
-{
-	if (option == "--wrapping-key-hex")
-	{
-		return key_from_hex(value);
-	}
-	if (option == "--wrapping-key-file")
-	{
-		return key_from_file(std::filesystem::path(value));
-	}
-
-	throw std::runtime_error("unsupported command");
+	if (option == "--key-hex" || option == "--wrapping-key-hex")
+		key_from_hex(value, key);
+	else
+		key_from_file(std::filesystem::path(value), key);
 }
 
 anosecurekit::bytes aad_from_option(std::string_view option, std::string_view value)
@@ -488,7 +489,7 @@ struct file_command_options
 {
 	std::filesystem::path input;
 	std::filesystem::path output;
-	anosecurekit::key256 key{};
+	secret_key key;
 	anosecurekit::bytes aad;
 	bool has_input = false;
 	bool has_output = false;
@@ -541,9 +542,8 @@ public:
 #endif
 		return restored_;
 	}
-	int read_byte()
+	void read_byte(std::byte &value)
 	{
-		unsigned char value = 0;
 #ifdef _WIN32
 		DWORD count = 0;
 		if (!ReadConsoleA(handle_, &value, 1, &count, nullptr) || count != 1)
@@ -552,7 +552,6 @@ public:
 		if (::read(STDIN_FILENO, &value, 1) != 1)
 			throw std::runtime_error("password input failed");
 #endif
-		return value;
 	}
 
 private:
@@ -565,27 +564,30 @@ private:
 #endif
 };
 
-anosecurekit::bytes password_from_prompt()
+secret_buffer<> password_from_prompt()
 {
 	password_terminal terminal;
 	std::cerr << "Password: " << std::flush;
-	anosecurekit::bytes password;
+	constexpr std::size_t prompt_limit = 4096;
+	secret_buffer<> password;
+	password.reserve(prompt_limit);
 	for (;;)
 	{
-		const int value = terminal.read_byte();
-		if (value == 3 || value == 4 || value == 26)
+		secret_array<1> input;
+		auto &value = input.bytes().front();
+		terminal.read_byte(value);
+		if (value == std::byte{3} || value == std::byte{4} || value == std::byte{26})
 			throw std::runtime_error("password input cancelled");
-		if (value == '\r' || value == '\n')
+		if (value == std::byte{'\r'} || value == std::byte{'\n'})
 			break;
-		if (value == 8 || value == 127)
+		if (value == std::byte{8} || value == std::byte{127})
 		{
-			if (!password.empty())
-				password.pop_back();
+			password.pop_back();
 			continue;
 		}
-		if (password.size() == 4096)
+		if (password.size() == prompt_limit)
 			throw std::runtime_error("password input too long");
-		password.push_back(static_cast<std::byte>(value));
+		password.push_back(value);
 	}
 	if (!terminal.restore())
 		throw std::runtime_error("password terminal restore failed");
@@ -595,7 +597,7 @@ anosecurekit::bytes password_from_prompt()
 	return password;
 }
 
-anosecurekit::bytes password_from_descriptor(std::string_view value, bool input_is_stdin)
+secret_buffer<> password_from_descriptor(std::string_view value, bool input_is_stdin)
 {
 	int descriptor = -1;
 	const auto result = std::from_chars(value.data(), value.data() + value.size(), descriptor);
@@ -609,8 +611,9 @@ anosecurekit::bytes password_from_descriptor(std::string_view value, bool input_
 	if (isatty(descriptor))
 		throw std::runtime_error("password descriptor must not be a terminal");
 	// Borrowed descriptor: consume to EOF, never close or change flags.
-	anosecurekit::bytes password;
-	std::array<std::byte, 4096> buffer{};
+	secret_buffer<> password;
+	secret_array<4096> scratch;
+	auto &buffer = scratch.bytes();
 	for (;;)
 	{
 		const auto count = ::read(descriptor, buffer.data(), buffer.size());
@@ -622,7 +625,9 @@ anosecurekit::bytes password_from_descriptor(std::string_view value, bool input_
 		}
 		if (count == 0)
 			break;
-		password.insert(password.end(), buffer.begin(), buffer.begin() + count);
+		auto chunk = std::span(buffer).first(static_cast<std::size_t>(count));
+		password.append(chunk);
+		wipe_secret(chunk);
 	}
 	if (password.empty())
 		throw std::runtime_error("password must not be empty");
@@ -634,7 +639,7 @@ struct password_file_command_options
 {
 	std::filesystem::path input;
 	std::filesystem::path output;
-	anosecurekit::bytes password;
+	secret_buffer<> password;
 	anosecurekit::bytes aad;
 	bool has_input = false;
 	bool has_output = false;
@@ -647,8 +652,8 @@ struct password_file_command_options
 
 struct wrap_key_options
 {
-	anosecurekit::key256 key{};
-	anosecurekit::key256 wrapping_key{};
+	secret_key key;
+	secret_key wrapping_key;
 	std::filesystem::path output;
 	bool has_key = false;
 	bool has_wrapping_key = false;
@@ -658,7 +663,7 @@ struct wrap_key_options
 struct unwrap_key_options
 {
 	anosecurekit::bytes packet;
-	anosecurekit::key256 wrapping_key{};
+	secret_key wrapping_key;
 	std::filesystem::path output;
 	bool has_packet = false;
 	bool has_wrapping_key = false;
@@ -668,7 +673,7 @@ struct unwrap_key_options
 struct encrypt_options
 {
 	anosecurekit::bytes plaintext;
-	anosecurekit::key256 key{};
+	secret_key key;
 	anosecurekit::bytes aad;
 	std::filesystem::path output;
 	bool has_plaintext = false;
@@ -680,7 +685,7 @@ struct encrypt_options
 struct decrypt_options
 {
 	anosecurekit::bytes packet;
-	anosecurekit::key256 key{};
+	secret_key key;
 	anosecurekit::bytes aad;
 	std::filesystem::path output;
 	bool has_packet = false;
@@ -758,7 +763,7 @@ file_command_options parse_file_command_options(int argc, char **argv)
 			{
 				throw std::runtime_error("conflicting key options");
 			}
-			options.key = key_from_option(option, value);
+			key_from_option(option, value, options.key.bytes());
 			options.has_key = true;
 		}
 		else if (option == "--aad-text" || option == "--aad-hex")
@@ -1471,7 +1476,7 @@ wrap_key_options parse_wrap_key_options(int argc, char **argv)
 			{
 				throw std::runtime_error("conflicting key options");
 			}
-			options.key = key_from_option(option, value);
+			key_from_option(option, value, options.key.bytes());
 			options.has_key = true;
 		}
 		else if (option == "--wrapping-key-hex" || option == "--wrapping-key-file")
@@ -1480,7 +1485,7 @@ wrap_key_options parse_wrap_key_options(int argc, char **argv)
 			{
 				throw std::runtime_error("conflicting wrapping key options");
 			}
-			options.wrapping_key = wrapping_key_from_option(option, value);
+			key_from_option(option, value, options.wrapping_key.bytes());
 			options.has_wrapping_key = true;
 		}
 		else if (option == "--out")
@@ -1531,7 +1536,7 @@ unwrap_key_options parse_unwrap_key_options(int argc, char **argv)
 			{
 				throw std::runtime_error("conflicting wrapping key options");
 			}
-			options.wrapping_key = wrapping_key_from_option(option, value);
+			key_from_option(option, value, options.wrapping_key.bytes());
 			options.has_wrapping_key = true;
 		}
 		else if (option == "--out")
@@ -1582,7 +1587,7 @@ encrypt_options parse_encrypt_options(int argc, char **argv)
 			{
 				throw std::runtime_error("conflicting key options");
 			}
-			options.key = key_from_option(option, value);
+			key_from_option(option, value, options.key.bytes());
 			options.has_key = true;
 		}
 		else if (option == "--aad-text" || option == "--aad-hex")
@@ -1642,7 +1647,7 @@ decrypt_options parse_decrypt_options(int argc, char **argv)
 			{
 				throw std::runtime_error("conflicting key options");
 			}
-			options.key = key_from_option(option, value);
+			key_from_option(option, value, options.key.bytes());
 			options.has_key = true;
 		}
 		else if (option == "--aad-text" || option == "--aad-hex")
@@ -1859,7 +1864,7 @@ int run(int argc, char **argv)
 		if (argc >= 2 && is_arg(argv[1], "wrap-key"))
 		{
 			const wrap_key_options options = parse_wrap_key_options(argc, argv);
-			const anosecurekit::bytes packet = anosecurekit::wrap_key(options.key, options.wrapping_key);
+			const anosecurekit::bytes packet = anosecurekit::wrap_key(options.key.bytes(), options.wrapping_key.bytes());
 			if (options.has_output)
 			{
 				write_binary_file(options.output, packet);
@@ -1874,7 +1879,7 @@ int run(int argc, char **argv)
 		if (argc >= 2 && is_arg(argv[1], "unwrap-key"))
 		{
 			const unwrap_key_options options = parse_unwrap_key_options(argc, argv);
-			const anosecurekit::key256 key = anosecurekit::unwrap_key(options.packet, options.wrapping_key);
+			const anosecurekit::key256 key = anosecurekit::unwrap_key(options.packet, options.wrapping_key.bytes());
 			if (options.has_output)
 			{
 				write_key_file(options.output, key);
@@ -1889,7 +1894,7 @@ int run(int argc, char **argv)
 		if (argc >= 2 && is_arg(argv[1], "encrypt"))
 		{
 			const encrypt_options options = parse_encrypt_options(argc, argv);
-			const anosecurekit::bytes packet = anosecurekit::encrypt(options.plaintext, options.key, options.aad);
+			const anosecurekit::bytes packet = anosecurekit::encrypt(options.plaintext, options.key.bytes(), options.aad);
 			if (options.has_output)
 			{
 				write_binary_file(options.output, packet);
@@ -1904,7 +1909,7 @@ int run(int argc, char **argv)
 		if (argc >= 2 && is_arg(argv[1], "decrypt"))
 		{
 			const decrypt_options options = parse_decrypt_options(argc, argv);
-			const anosecurekit::bytes plaintext = anosecurekit::decrypt(options.packet, options.key, options.aad);
+			const anosecurekit::bytes plaintext = anosecurekit::decrypt(options.packet, options.key.bytes(), options.aad);
 			if (options.has_output)
 			{
 				write_binary_file(options.output, plaintext);
@@ -1926,12 +1931,12 @@ int run(int argc, char **argv)
 				if (uses_standard_stream)
 				{
 					run_streaming_file_command(options, [&](std::istream &input, std::ostream &output) {
-						anosecurekit::seal_file(input, output, options.key, options.aad);
+						anosecurekit::seal_file(input, output, options.key.bytes(), options.aad);
 					});
 				}
 				else
 				{
-					anosecurekit::seal_file(options.input, options.output, options.key, options.aad);
+					anosecurekit::seal_file(options.input, options.output, options.key.bytes(), options.aad);
 				}
 			}
 			else if (is_arg(argv[1], "open-file"))
@@ -1939,18 +1944,18 @@ int run(int argc, char **argv)
 				if (uses_standard_stream)
 				{
 					run_streaming_file_command(options, [&](std::istream &input, std::ostream &output) {
-						anosecurekit::open_file(input, output, options.key, options.aad);
+						anosecurekit::open_file(input, output, options.key.bytes(), options.aad);
 					});
 				}
 				else
 				{
-					anosecurekit::open_file(options.input, options.output, options.key, options.aad);
+					anosecurekit::open_file(options.input, options.output, options.key.bytes(), options.aad);
 				}
 			}
 			else
 			{
 				run_verify_file_command(options, [&](std::istream &input, std::ostream &output) {
-					anosecurekit::open_file(input, output, options.key, options.aad);
+					anosecurekit::open_file(input, output, options.key.bytes(), options.aad);
 				});
 			}
 			return 0;
@@ -1967,12 +1972,12 @@ int run(int argc, char **argv)
 				if (uses_standard_stream)
 				{
 					run_streaming_file_command(options, [&](std::istream &input, std::ostream &output) {
-						anosecurekit::seal_file_with_password(input, output, options.password, options.aad);
+						anosecurekit::seal_file_with_password(input, output, options.password.bytes(), options.aad);
 					});
 				}
 				else
 				{
-					anosecurekit::seal_file_with_password(options.input, options.output, options.password, options.aad);
+					anosecurekit::seal_file_with_password(options.input, options.output, options.password.bytes(), options.aad);
 				}
 			}
 			else if (is_arg(argv[1], "open-file-password"))
@@ -1980,18 +1985,18 @@ int run(int argc, char **argv)
 				if (uses_standard_stream)
 				{
 					run_streaming_file_command(options, [&](std::istream &input, std::ostream &output) {
-						anosecurekit::open_file_with_password(input, output, options.password, options.aad);
+						anosecurekit::open_file_with_password(input, output, options.password.bytes(), options.aad);
 					});
 				}
 				else
 				{
-					anosecurekit::open_file_with_password(options.input, options.output, options.password, options.aad);
+					anosecurekit::open_file_with_password(options.input, options.output, options.password.bytes(), options.aad);
 				}
 			}
 			else
 			{
 				run_verify_file_command(options, [&](std::istream &input, std::ostream &output) {
-					anosecurekit::open_file_with_password(input, output, options.password, options.aad);
+					anosecurekit::open_file_with_password(input, output, options.password.bytes(), options.aad);
 				});
 			}
 			return 0;
