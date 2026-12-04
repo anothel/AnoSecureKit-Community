@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Deterministic Linux syscall/stdio failures in isolated test processes."""
+"""Linux file I/O fault and descriptor checks in isolated test processes."""
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tempfile
@@ -30,15 +31,17 @@ class FileIoFaults(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.sealed[suffix] = target
 
-    def run_process(self, args, fault=None, stage=None):
+    def run_process(self, args, fault=None, stage=None, inheritance_report=None):
         env = dict(os.environ)
         if stage is not None:
             env["TMPDIR"] = str(stage)
         uses_stdin = "--in" in args and args[args.index("--in") + 1] == "-"
-        if fault:
+        if fault or inheritance_report is not None:
             env.update(LD_PRELOAD=HOOKS, ASK_IO_ROOT=str(self.root),
-                       ASK_IO_MARKER=str(self.marker), ASK_IO_FAULT=fault,
+                       ASK_IO_MARKER=str(self.marker), ASK_IO_FAULT=fault or "",
                        ASK_IO_STDIN="1" if uses_stdin else "")
+        if inheritance_report is not None:
+            env["ASK_IO_INHERITANCE_REPORT"] = str(inheritance_report)
         data = None
         if uses_stdin:
             source = self.sealed["-password" if "--password-file" in args else ""] if str(args[1]).startswith("open") else self.input
@@ -164,6 +167,33 @@ class FileIoFaults(unittest.TestCase):
                 self.assertFalse(self.marker.exists())
                 self.assertEqual(self.output.read_bytes(), b"sentinel")
                 self.assertEqual(list(self.root.glob("output.anosecurekit.*.tmp")), [])
+
+    def test_sdk_output_noninheritance(self):
+        report = self.root / "inheritance"
+        args = ["seal", self.input, self.output, "unused"]
+        cases = (
+            (None, 0, b"OD", b"", True),
+            (None, 0o200, b"OD", b"", True),
+            ("fsync", 0, b"O", b"File write failed\n", False),
+            ("directory-sync", 0, b"OD", b"Directory sync failed\n", True),
+        )
+        for fault, mask, observed, diagnostic, committed in cases:
+            with self.subTest(fault=fault, umask=oct(mask)):
+                self.clean()
+                report.write_bytes(b"")
+                prior_umask = os.umask(mask)
+                try:
+                    result = self.run_process(args, fault, inheritance_report=report)
+                finally:
+                    os.umask(prior_umask)
+                self.assertEqual((result.returncode, result.stdout, result.stderr),
+                                 (1 if fault else 0, b"", diagnostic))
+                self.assertEqual(self.marker.exists(), fault is not None)
+                self.assertEqual(self.output.exists(), committed)
+                self.assertEqual(list(self.root.glob("output.anosecurekit.*.tmp")), [])
+                if committed:
+                    self.assertEqual(stat.S_IMODE(self.output.stat().st_mode), 0o600 & ~mask)
+                self.assertEqual(report.read_bytes(), observed)
 
 
 if __name__ == "__main__":

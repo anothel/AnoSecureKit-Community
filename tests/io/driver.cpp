@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "../../src/cli/commands.hpp"
 #include "anosecurekit/anosecurekit.hpp"
+#include <cerrno>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <string_view>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace
@@ -14,11 +17,34 @@ std::size_t descriptors()
 {
 	return static_cast<std::size_t>(std::distance(std::filesystem::directory_iterator("/proc/self/fd"), std::filesystem::directory_iterator{}));
 }
+
+bool different_object(int fd, const struct stat &inherited)
+{
+	struct stat observed{};
+	if (::fstat(fd, &observed) == -1)
+		return errno == EBADF;
+	return observed.st_dev != inherited.st_dev || observed.st_ino != inherited.st_ino;
+}
+
+int check_inheritance(char **args)
+{
+	const int target = std::stoi(args[0]);
+	const int inheritable = std::stoi(args[1]);
+	const int cloexec = std::stoi(args[2]);
+	struct stat inherited{};
+	if (::fstat(inheritable, &inherited) != 0)
+		return 1;
+	const bool target_closed = different_object(target, inherited);
+	const bool cloexec_closed = different_object(cloexec, inherited);
+	return target_closed && cloexec_closed ? 0 : 1;
+}
 } // namespace
 int main(int argc, char **argv)
 {
 	if (argc < 2)
 		return 2;
+	if (argc == 5 && std::string_view(argv[1]) == "check-inheritance")
+		return check_inheritance(argv + 2);
 	const auto before = descriptors();
 	int status = 0;
 	try

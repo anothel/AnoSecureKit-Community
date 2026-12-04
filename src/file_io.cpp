@@ -196,8 +196,8 @@ ExclusiveOpenResult try_open_output_exclusive(const std::filesystem::path &path,
 {
 #if defined(_WIN32)
 	int fd = -1;
-	const errno_t result =
-	    _wsopen_s(&fd, path.c_str(), _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY, _SH_DENYNO, _S_IREAD | _S_IWRITE);
+	const errno_t result = _wsopen_s(
+	    &fd, path.c_str(), _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY | _O_NOINHERIT, _SH_DENYNO, _S_IREAD | _S_IWRITE);
 	if (result == EEXIST)
 	{
 		return ExclusiveOpenResult::already_exists;
@@ -217,7 +217,7 @@ ExclusiveOpenResult try_open_output_exclusive(const std::filesystem::path &path,
 	output = OutputFile(path, file);
 	return ExclusiveOpenResult::opened;
 #else
-	const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
+	const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
 	if (fd == -1)
 	{
 		if (errno == EEXIST)
@@ -264,7 +264,7 @@ void flush_parent_directory(const std::filesystem::path &path)
 {
 #if defined(__unix__) || defined(__APPLE__)
 	const std::filesystem::path parent = path.parent_path().empty() ? std::filesystem::path(".") : path.parent_path();
-	const int fd = ::open(parent.c_str(), O_RDONLY);
+	const int fd = ::open(parent.c_str(), O_RDONLY | O_CLOEXEC);
 	if (fd == -1)
 	{
 		throw_backend_failure("Directory open failed");
