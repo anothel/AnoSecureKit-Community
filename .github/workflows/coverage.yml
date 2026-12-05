@@ -21,15 +21,6 @@ jobs:
       - name: Install Linux build dependencies
         run: sudo apt-get update && sudo apt-get install -y libssl-dev ninja-build
 
-      - name: Cache GoogleTest v1.14.0 source
-        uses: actions/cache@v6
-        with:
-          path: build-coverage/_deps/googletest-src
-          key: ${{ runner.os }}-gcc-Debug-coverage-googletest-v1.14.0-${{ hashFiles('CMakeLists.txt') }}
-          restore-keys: |
-            ${{ runner.os }}-gcc-Debug-coverage-googletest-v1.14.0-
-            ${{ runner.os }}-gcc-Debug-googletest-v1.14.0-
-
       - name: Install gcovr in a local virtual environment
         shell: bash
         run: |
