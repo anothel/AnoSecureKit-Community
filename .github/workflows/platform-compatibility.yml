@@ -45,9 +45,27 @@ jobs:
           $env:PATH = "$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows/bin;$env:PATH"
           python tests/abi/check_binary_replacement.py . "$env:RUNNER_TEMP/binary-replacement" -- "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Validate mandatory binary and evidence
+        id: validate-native-artifacts
+        shell: bash
+        run: |
+          python_command=python3
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            python_command=python
+          fi
+          "$python_command" .github/scripts/validate_native_artifacts.py
       - name: Retain immutable binary and evidence
         uses: actions/upload-artifact@v7
-        if: always()
+        with:
+          name: binary-replacement-${{ matrix.os }}
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/binary-replacement/evidence.json
+            ${{ runner.temp }}/binary-replacement/${{ steps.validate-native-artifacts.outputs.executable }}
+      - name: Retain binary replacement diagnostics
+        uses: actions/upload-artifact@v7
+        if: failure() && !cancelled()
+        continue-on-error: true
         with:
           name: binary-replacement-${{ matrix.os }}
           path: |
