@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: MPL-2.0
 """Observable POSIX CLI output contracts; uses only the Python standard library."""
+import errno
+import hashlib
 import os
 from pathlib import Path
+import re
 import stat
 import subprocess
 import sys
@@ -38,12 +41,12 @@ class OutputSecurity(unittest.TestCase):
         ):
             self.success(args)
 
-    def run_cli(self, args, data=None):
+    def run_cli(self, args, data=None, stdout=subprocess.PIPE):
         # Set umask in the parent only: this test process has no worker threads.
         old_mask = os.umask(self.mask if hasattr(self, "mask") else 0o022)
         try:
-            return subprocess.run([CLI, *map(str, args)], input=data,
-                                  capture_output=True, timeout=20)
+            return subprocess.run([CLI, *map(str, args)], input=data, stdout=stdout,
+                                  stderr=subprocess.PIPE, timeout=20)
         finally:
             os.umask(old_mask)
 
@@ -76,6 +79,41 @@ class OutputSecurity(unittest.TestCase):
             source = (self.skp if args[0].endswith("-password") else self.skf)
             return source.read_bytes() if args[0].startswith("open") else self.plain.read_bytes()
         return None
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux /dev/full")
+    def test_short_stdout_delivery(self):
+        sentinel = self.root / "existing-output"
+        sentinel.write_bytes(b"destination sentinel")
+        before = {path: path.read_bytes() for path in self.root.iterdir()}
+        cases = (
+            (["sha256", "--text", "sample"], hashlib.sha256(b"sample").hexdigest().encode() + b"\n"),
+            (["hex-decode", "--text", "00ff41"], b"\x00\xffA\n"),
+            (["base64url-decode", "--text", "AP9B"], b"\x00\xffA\n"),
+            (["encrypt", "--text", "secret", "--key-hex", self.key], self.packet),
+            (["decrypt", "--packet-file", self.packet, "--key-hex", self.key], b"secret\n"),
+            (["wrap-key", "--key-hex", self.key, "--wrapping-key-hex", self.key], self.wrapped),
+            (["unwrap-key", "--packet-file", self.wrapped, "--wrapping-key-hex", self.key],
+             self.key.encode() + b"\n"),
+        )
+        with open("/dev/full", "wb", buffering=0) as full:
+            with self.assertRaises(OSError) as rejection:
+                os.write(full.fileno(), b"probe")
+            self.assertEqual(rejection.exception.errno, errno.ENOSPC)
+            for args, expected in cases:
+                with self.subTest(command=args[0]):
+                    result = self.run_cli(args)
+                    self.assertEqual((result.returncode, result.stderr), (0, b""))
+                    if isinstance(expected, Path):
+                        self.assertEqual(len(result.stdout), 2 * len(before[expected]) + 1)
+                        self.assertIsNotNone(re.fullmatch(rb"534b5431[0-9a-f]+\n", result.stdout))
+                    else:
+                        self.assertTrue(result.stdout == expected, "stdout bytes differ")
+                    failure = self.run_cli(args, stdout=full)
+                    self.assertEqual((failure.returncode, failure.stderr), (1, b"failed to write stdout\n"))
+
+        self.assertEqual(set(self.root.iterdir()), set(before))
+        for path, data in before.items():
+            self.assertTrue(path.read_bytes() == data, f"{path.name} changed")
 
     def test_private_outputs_and_no_overwrite(self):
         for self.mask in (0o000, 0o022):
