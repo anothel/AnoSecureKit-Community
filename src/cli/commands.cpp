@@ -332,6 +332,15 @@ anosecurekit::bytes bytes_from_text(std::string_view text)
 	return bytes;
 }
 
+void complete_stdout()
+{
+	std::cout.flush();
+	if (!std::cout)
+	{
+		throw std::runtime_error("failed to write stdout");
+	}
+}
+
 void write_bytes(const anosecurekit::bytes &bytes)
 {
 	for (const std::byte byte : bytes)
@@ -339,6 +348,7 @@ void write_bytes(const anosecurekit::bytes &bytes)
 		std::cout.put(static_cast<char>(std::to_integer<unsigned char>(byte)));
 	}
 	std::cout << '\n';
+	complete_stdout();
 }
 
 bool is_arg(char *arg, std::string_view expected)
@@ -1741,6 +1751,7 @@ int run(int argc, char **argv)
 		if (argc == 3 && is_arg(argv[1], "token"))
 		{
 			std::cout << anosecurekit::random_token(parse_size(argv[2])) << '\n';
+			complete_stdout();
 			return 0;
 		}
 
@@ -1752,12 +1763,14 @@ int run(int argc, char **argv)
 		if (argc == 4 && is_arg(argv[1], "sha256") && is_arg(argv[2], "--text"))
 		{
 			std::cout << anosecurekit::hex_encode(anosecurekit::sha256(bytes_from_text(argv[3]))) << '\n';
+			complete_stdout();
 			return 0;
 		}
 
 		if (argc == 4 && is_arg(argv[1], "sha256") && is_arg(argv[2], "--file"))
 		{
 			std::cout << anosecurekit::hex_encode(anosecurekit::sha256(read_file(argv[3]))) << '\n';
+			complete_stdout();
 			return 0;
 		}
 
@@ -1772,6 +1785,7 @@ int run(int argc, char **argv)
 			std::cout << anosecurekit::hex_encode(
 			                 anosecurekit::hmac_sha256(anosecurekit::hex_decode(argv[3]), bytes_from_text(argv[5])))
 			          << '\n';
+			complete_stdout();
 			return 0;
 		}
 
@@ -1781,6 +1795,7 @@ int run(int argc, char **argv)
 			std::cout
 			    << anosecurekit::hex_encode(anosecurekit::hmac_sha256(anosecurekit::hex_decode(argv[3]), read_file(argv[5])))
 			    << '\n';
+			complete_stdout();
 			return 0;
 		}
 
@@ -1798,6 +1813,7 @@ int run(int argc, char **argv)
 			std::cout << anosecurekit::hex_encode(anosecurekit::hkdf_sha256(
 			                 anosecurekit::hex_decode(argv[3]), anosecurekit::hex_decode(argv[5]), info, parse_size(argv[9])))
 			          << '\n';
+			complete_stdout();
 			return 0;
 		}
 
@@ -1809,6 +1825,7 @@ int run(int argc, char **argv)
 		if (argc == 4 && is_arg(argv[1], "hex-encode") && is_arg(argv[2], "--text"))
 		{
 			std::cout << anosecurekit::hex_encode(bytes_from_text(argv[3])) << '\n';
+			complete_stdout();
 			return 0;
 		}
 
@@ -1831,6 +1848,7 @@ int run(int argc, char **argv)
 		if (argc == 4 && is_arg(argv[1], "base64url-encode") && is_arg(argv[2], "--text"))
 		{
 			std::cout << anosecurekit::base64url_encode(bytes_from_text(argv[3])) << '\n';
+			complete_stdout();
 			return 0;
 		}
 
@@ -1872,6 +1890,7 @@ int run(int argc, char **argv)
 			else
 			{
 				std::cout << anosecurekit::hex_encode(packet) << '\n';
+				complete_stdout();
 			}
 			return 0;
 		}
@@ -1887,6 +1906,7 @@ int run(int argc, char **argv)
 			else
 			{
 				std::cout << anosecurekit::hex_encode(key) << '\n';
+				complete_stdout();
 			}
 			return 0;
 		}
@@ -1902,6 +1922,7 @@ int run(int argc, char **argv)
 			else
 			{
 				std::cout << anosecurekit::hex_encode(packet) << '\n';
+				complete_stdout();
 			}
 			return 0;
 		}
