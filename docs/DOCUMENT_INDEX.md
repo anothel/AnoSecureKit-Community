@@ -26,6 +26,7 @@ Status: CURRENT
 - `README.md`: project overview, build, API, CLI, package, and release entry points.
 - `docs/CLI.md`: checked CLI behavior.
 - [File recovery guide](FILE_RECOVERY_GUIDE.md)
+- [SDK file recovery example](SDK_FILE_RECOVERY_EXAMPLE.md)
 - `docs/FORMAT.md`: `SKT1`, `SKF1`, and `SKP1` v1 compatibility contract.
 - `docs/SECURITY_MODEL.md`: threat model, non-goals, and output-safety rules.
 - `docs/LICENSE_POLICY.md`: MPL-2.0 project boundary.
