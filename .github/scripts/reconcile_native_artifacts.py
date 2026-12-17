@@ -39,8 +39,9 @@ WARNING_WINDOW = timedelta(days=7)
 SHA = re.compile(r"[0-9a-f]{40}")
 DIGEST = re.compile(r"sha256:[0-9a-fA-F]{64}")
 REPOSITORY_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+")
+# Enforce clock ranges before fromisoformat can normalize 24:00 to the next day.
 UTC_TIME = re.compile(
-    r"([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})"
+    r"([0-9]{4}-[0-9]{2}-[0-9]{2}T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9])"
     r"(\.[0-9]{1,6})?(?:Z|\+00:00)"
 )
 

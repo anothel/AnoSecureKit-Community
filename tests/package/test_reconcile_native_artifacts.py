@@ -272,10 +272,23 @@ class ReconciliationTests(unittest.TestCase):
                 self.write_fixtures()
                 self.assert_rejected("expired_artifact")
 
+    def test_valid_utc_clock_boundaries(self):
+        for clock in ("00:00:00Z", "23:59:59.999999+00:00"):
+            with self.subTest(clock=clock):
+                self.options["--verified-at"] = "2026-12-06T" + clock
+                expiry = "2026-12-15T" + clock
+                self.artifacts[0]["expires_at"] = expiry
+                self.write_fixtures()
+                code, report = self.reconcile()
+                self.assertEqual(code, 0)
+                self.assertEqual(report["artifacts"][0]["expires_at"], expiry.replace("+00:00", "Z"))
+
     def test_invalid_or_missing_expiry_timestamp(self):
         for timestamp in (None, True, "2026-02-30T12:00:00Z", "2026-12-15T12:00:00",
                           "2026-12-15T12:00:00+01:00", "2026-12-15T12:00:00-00:00",
-                          "2026-12-15", "2026-12-15T24:00:00Z"):
+                          "2026-12-15", "2026-12-15T24:00:00Z", "2026-12-15T24:00:00.000000+00:00",
+                          "2026-12-15T23:60:00Z", "2026-12-15T23:59:60Z",
+                          "2026-12-15T23:59:59.1234567Z"):
             with self.subTest(timestamp=timestamp):
                 self.artifacts[0]["expires_at"] = timestamp
                 self.write_fixtures()
@@ -286,7 +299,9 @@ class ReconciliationTests(unittest.TestCase):
 
     def test_invalid_or_missing_verification_timestamp(self):
         for timestamp in ("", "now", "2026-12-06T12:00:00", "2026-12-06T12:00:00+00:01",
-                          "2026-13-06T12:00:00Z"):
+                          "2026-13-06T12:00:00Z", "2026-12-06T24:00:00Z",
+                          "2026-12-06T24:00:00.000000+00:00", "2026-12-06T23:60:00Z",
+                          "2026-12-06T23:59:60Z", "2026-12-06T23:59:59.1234567Z"):
             with self.subTest(timestamp=timestamp):
                 self.options["--verified-at"] = timestamp
                 self.assert_rejected("invalid_verification_timestamp")
