@@ -3,6 +3,8 @@
 
 Status: CURRENT
 
+The maintenance queue covers Linux and Windows only.
+
 The canonical phased queue and execution record is [REVIVAL_PLAN.md](REVIVAL_PLAN.md).
 The 2026-11-15 maintenance instruction supersedes the historical frozen queue.
 

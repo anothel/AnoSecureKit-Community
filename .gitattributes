@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 
 # Keep source, documentation, fixtures, and build metadata deterministic across
-# Windows, WSL, Linux, and macOS checkouts.
+# Windows, WSL, and Linux checkouts.
 * text=auto eol=lf
 
 # Native Windows command scripts may use CRLF when added in the future.
@@ -12,7 +12,6 @@
 *.7z binary
 *.a binary
 *.dll binary
-*.dylib binary
 *.exe binary
 *.gif binary
 *.gz binary

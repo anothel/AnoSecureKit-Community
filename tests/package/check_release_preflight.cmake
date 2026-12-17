@@ -473,7 +473,7 @@ _anosecurekit_require_terms(
   "release source archive"
   "release archive checksum"
   "package-recipes"
-  "Homebrew, Conan, and vcpkg recipe")
+  "Conan and vcpkg recipe")
 
 _anosecurekit_require_terms(
   "positive fixture provenance"
@@ -850,6 +850,8 @@ _anosecurekit_require_terms(
   "release provenance verification docs"
   "${_anosecurekit_release_checklist_text}"
   "GitHub artifact attestations"
+  "all 18 assets"
+  "seven package profiles"
   "anosecurekit-X.Y.Z-release.spdx.json"
   "Release title `AnoSecureKit Community vX.Y.Z`"
   "gh attestation verify SHA256SUMS.txt --repo anothel/AnoSecureKit-Community"
@@ -875,6 +877,7 @@ _anosecurekit_require_terms(
   "Get-FileHash"
   "gh attestation verify SHA256SUMS.txt --repo anothel/AnoSecureKit-Community"
   "anosecurekit-X.Y.Z-release.spdx.json"
+  "all 18 assets"
   "Source vs Binary Archives"
   "What This Does Not Prove")
 _anosecurekit_require_terms(
@@ -996,7 +999,8 @@ _anosecurekit_require_terms(
   "package recipe generator"
   "${_anosecurekit_package_recipe_check_text}"
   "package-recipes"
-  "homebrew/anosecurekit.rb"
+  "Supported platforms are Linux and Windows"
+  "linux | windows"
   "conan/conanfile.py"
   "vcpkg/portfile.cmake"
   "vcpkg/vcpkg.json"
@@ -1143,6 +1147,12 @@ _anosecurekit_require_terms(
   "one new-profile vector with non-empty plaintext and AAD"
   "one new-profile vector with binary plaintext or binary AAD")
 
+file(GLOB _recipe_entries RELATIVE "${ANOSECUREKIT_PACKAGE_CHECK_ROOT}/package-recipes"
+  "${ANOSECUREKIT_PACKAGE_CHECK_ROOT}/package-recipes/*")
+if(NOT _recipe_entries STREQUAL "README.md;conan;vcpkg")
+  message(FATAL_ERROR "Expected only Conan and vcpkg recipe drafts and their README")
+endif()
+
 set(_anosecurekit_artifact_dir "${ANOSECUREKIT_PACKAGE_CHECK_ROOT}/artifacts")
 if(NOT IS_DIRECTORY "${_anosecurekit_artifact_dir}")
   message(FATAL_ERROR "Package artifact directory not found: ${_anosecurekit_artifact_dir}")
@@ -1151,8 +1161,8 @@ endif()
 file(GLOB _anosecurekit_release_artifacts LIST_DIRECTORIES FALSE
   "${_anosecurekit_artifact_dir}/*")
 list(LENGTH _anosecurekit_release_artifacts _anosecurekit_release_artifact_count)
-if(_anosecurekit_release_artifact_count EQUAL 0)
-  message(FATAL_ERROR "No package artifacts found under ${_anosecurekit_artifact_dir}")
+if(NOT _anosecurekit_release_artifact_count EQUAL 4)
+  message(FATAL_ERROR "Expected one source and one binary ZIP/TGZ pair")
 endif()
 
 file(GLOB _anosecurekit_binary_artifacts
@@ -1164,13 +1174,22 @@ set(_anosecurekit_source_zip_artifact "${_anosecurekit_artifact_dir}/${ANOSECURE
 set(_anosecurekit_source_tgz_artifact "${_anosecurekit_artifact_dir}/${ANOSECUREKIT_PROJECT_NAME}-${ANOSECUREKIT_PROJECT_VERSION}-source.tar.gz")
 
 list(LENGTH _anosecurekit_binary_artifacts _anosecurekit_binary_artifact_count)
-if(_anosecurekit_binary_artifact_count EQUAL 0)
-  message(FATAL_ERROR "No binary package artifacts found for ${ANOSECUREKIT_PROJECT_VERSION}")
+if(NOT _anosecurekit_binary_artifact_count EQUAL 2)
+  message(FATAL_ERROR "Expected two binary archives")
+endif()
+list(GET _anosecurekit_binary_artifacts 0 _binary_archive)
+get_filename_component(_binary_name "${_binary_archive}" NAME)
+string(REGEX REPLACE "[.](zip|tar[.]gz)$" "" _binary_stem "${_binary_name}")
+string(REPLACE "${ANOSECUREKIT_PROJECT_NAME}-${ANOSECUREKIT_PROJECT_VERSION}-" "" _binary_target "${_binary_stem}")
+if(NOT _binary_target MATCHES "^(Linux|Windows)-[A-Za-z0-9_+.-]+$"
+    OR NOT EXISTS "${_anosecurekit_artifact_dir}/${_binary_stem}.zip"
+    OR NOT EXISTS "${_anosecurekit_artifact_dir}/${_binary_stem}.tar.gz")
+  message(FATAL_ERROR "Expected matching Linux or Windows binary archives")
 endif()
 
 list(LENGTH _anosecurekit_source_artifacts _anosecurekit_source_artifact_count)
-if(_anosecurekit_source_artifact_count EQUAL 0)
-  message(FATAL_ERROR "No source package artifacts found for ${ANOSECUREKIT_PROJECT_VERSION}")
+if(NOT _anosecurekit_source_artifact_count EQUAL 2)
+  message(FATAL_ERROR "Expected two source package artifacts for ${ANOSECUREKIT_PROJECT_VERSION}")
 endif()
 if(NOT EXISTS "${_anosecurekit_source_zip_artifact}")
   message(FATAL_ERROR "Source ZIP package artifact not found: ${_anosecurekit_source_zip_artifact}")
@@ -1223,8 +1242,8 @@ file(GLOB _anosecurekit_staged_release_assets LIST_DIRECTORIES FALSE
   "${_anosecurekit_release_asset_dir}/*")
 list(FILTER _anosecurekit_staged_release_assets EXCLUDE REGEX "/SHA256SUMS\\.txt$")
 list(LENGTH _anosecurekit_staged_release_assets _anosecurekit_staged_release_asset_count)
-if(_anosecurekit_staged_release_asset_count EQUAL 0)
-  message(FATAL_ERROR "No staged release assets found under ${_anosecurekit_release_asset_dir}")
+if(NOT _anosecurekit_staged_release_asset_count EQUAL 5)
+  message(FATAL_ERROR "Expected four local archives and one SPDX SBOM")
 endif()
 
 file(STRINGS "${_anosecurekit_checksum_file}" _anosecurekit_checksum_lines)

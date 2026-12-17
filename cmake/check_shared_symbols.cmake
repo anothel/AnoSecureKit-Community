@@ -54,11 +54,7 @@ if(NOT ANOSECUREKIT_NM)
   message(FATAL_ERROR "nm or llvm-nm is required for the shared symbol gate")
 endif()
 
-if(APPLE)
-  set(nm_args -gU -C "${ANOSECUREKIT_LIBRARY}")
-else()
-  set(nm_args -D --defined-only -C "${ANOSECUREKIT_LIBRARY}")
-endif()
+set(nm_args -D --defined-only -C "${ANOSECUREKIT_LIBRARY}")
 execute_process(
   COMMAND "${ANOSECUREKIT_NM}" ${nm_args}
   RESULT_VARIABLE tool_result
@@ -83,17 +79,6 @@ list(SORT symbols)
 
 include("${CMAKE_CURRENT_LIST_DIR}/check_export_inventory.cmake")
 set(allowlist "${ANOSECUREKIT_SOURCE_DIR}/cmake/shared_symbol_allowlist.txt")
-if(APPLE)
-  find_program(ANOSECUREKIT_LIPO NAMES lipo REQUIRED)
-  execute_process(COMMAND "${ANOSECUREKIT_LIPO}" -archs "${ANOSECUREKIT_LIBRARY}"
-    RESULT_VARIABLE arch_result OUTPUT_VARIABLE library_arch OUTPUT_STRIP_TRAILING_WHITESPACE)
-  if(NOT arch_result EQUAL 0)
-    message(FATAL_ERROR "cannot identify Mach-O architecture")
-  endif()
-  if(library_arch STREQUAL "arm64")
-    set(allowlist "${ANOSECUREKIT_SOURCE_DIR}/cmake/shared_symbol_allowlist_apple_arm64.txt")
-  endif()
-endif()
 anosecurekit_check_export_inventory("${symbols}" "${allowlist}")
 
 foreach(forbidden IN ITEMS

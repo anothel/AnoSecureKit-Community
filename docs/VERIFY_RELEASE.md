@@ -13,12 +13,18 @@ VERSION=X.Y.Z
 REPO=anothel/AnoSecureKit-Community
 ```
 
-Expected release assets include names such as:
+For releases built under the Linux and Windows policy, expect 18 assets.
+The seven package profiles in the [release checklist](RELEASE_CHECKLIST.md)
+produce 14 binary archives. Two source archives bring the SPDX inventory to
+16. The checksum file covers those 16 archives and the SBOM. Use the original
+inventory for earlier releases.
+
+The archive names follow these patterns.
 
 ```text
 anosecurekit-X.Y.Z-source.tar.gz
 anosecurekit-X.Y.Z-source.zip
-anosecurekit-X.Y.Z-<platform>.zip or .tar.gz
+<CI-artifact>-anosecurekit-X.Y.Z-<platform>-<architecture>.zip or .tar.gz
 SHA256SUMS.txt
 anosecurekit-X.Y.Z-release.spdx.json
 ```
@@ -48,7 +54,8 @@ gh attestation verify SHA256SUMS.txt --repo anothel/AnoSecureKit-Community
 gh attestation verify anosecurekit-X.Y.Z-source.tar.gz --repo anothel/AnoSecureKit-Community
 ```
 
-Repeat for each asset that the release claims is attested.
+Verify provenance for all 18 assets, including the SBOM and checksum file.
+Confirm the repository, tag, commit and release workflow for each attestation.
 
 ## Inspect the SPDX SBOM
 

@@ -2,7 +2,7 @@
 
 # AnoSecureKit CLI
 
-When installed, AnoSecureKit provides a small `anosecurekit` utility executable.
+On Linux and Windows, AnoSecureKit provides a small `anosecurekit` utility executable.
 
 ## Checked `--help` Output
 
@@ -209,7 +209,7 @@ Discard staged output on failure or cancellation.
 Verified stdout requires Linux and a filesystem with `O_TMPFILE` support
 in `TMPDIR` (default `/tmp`), with space for the restored plaintext. The CLI
 uses an anonymous, private staging file and fails closed if it cannot create
-one. Windows and macOS reject the option. Delivery to stdout can still fail
+one. Windows rejects the option. Delivery to stdout can still fail
 partway. The command reports a write error and any bytes already delivered
 remain with the caller. Check the destination before retrying. The caller is
 responsible for publishing staged output after success. Releasing temporary

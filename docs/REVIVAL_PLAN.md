@@ -9,6 +9,11 @@ contracts. Keep API/ABI integration separate from maintenance and release decisi
 **Tech stack:** C++20, CMake, OpenSSL 3, GoogleTest, Python 3 (POSIX CLI matrix).
 **Spec:** User maintenance request; docs/SECURITY_MODEL.md and docs/FORMAT.md.
 
+## Current platform scope
+
+Maintain Linux and Windows only. The dated phase plans and results below
+record the platform coverage in effect at the time.
+
 ## Global constraints
 
 Baseline: main at 298bcbd125cafae26cf54a6ec81c98b7f729b477; working branch
@@ -145,8 +150,8 @@ Baseline: updated origin/main, 21340d31273442cf58d689aed7f5e36bf2b436f2
 Execute inline. Use a Linux-only LD_PRELOAD test DSO and a driver invoking actual
 path APIs and CLI dispatch. No product target links hooks; no installed switches.
 This avoids adding test conditionals to production I/O and intercepts libstdc++
-file operations too. Windows/macOS retain portable tests; native fault injection
-there remains a documented limitation.
+file operations too. Windows retains portable tests. Native fault injection on
+Windows remains a documented limitation.
 
 - [x] Add deterministic one-shot hooks, assert each hook reached, run regressions
       against unchanged production code and record failures.
@@ -205,7 +210,7 @@ Recommendation at that review: NO-GO for publication. No version had been
 selected, alert access was blocked, platform gaps remained and Phase 3
 fuzzing/coverage was DEFERRED.
 
-## Platform validation execution design — 2026-11-17
+## Historical platform validation execution design — 2026-11-17
 
 Baseline: origin/main `8a94c591f4d290107c698e6ab7e5598f53fd2b61` (PR #6).
 Branch: `codex/revival-platform-validation`. Execute inline immediately per user.

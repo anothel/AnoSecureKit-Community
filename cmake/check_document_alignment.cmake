@@ -27,6 +27,14 @@ function(_forbid_text path text needle)
   endif()
 endfunction()
 
+# Apply current policy to live support pages, leaving dated evidence intact.
+foreach(path IN ITEMS README.md docs/CURRENT_STATUS.md docs/NEXT_WORK_QUEUE.md
+    docs/ROADMAP.md docs/REVIVAL_PLAN.md docs/index.html docs/cli.html
+    docs/roadmap.html docs/release-verification.html)
+  _read_relative("${path}" page)
+  _require_text("${path}" "${page}" "Linux and Windows only")
+endforeach()
+
 _read_relative("README.md" readme)
 _read_relative("SECURITY.md" security_policy)
 _read_relative("CONTRIBUTING.md" contributing)

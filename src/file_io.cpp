@@ -108,7 +108,7 @@ void OutputFile::flush()
 	{
 		throw_backend_failure("File write failed");
 	}
-#elif defined(__unix__) || defined(__APPLE__)
+#else
 	if (::fsync(::fileno(file_)) != 0)
 	{
 		throw_backend_failure("File write failed");
@@ -262,7 +262,7 @@ std::filesystem::path make_unique_temp_path(const std::filesystem::path &output)
 
 void flush_parent_directory(const std::filesystem::path &path)
 {
-#if defined(__unix__) || defined(__APPLE__)
+#if !defined(_WIN32)
 	const std::filesystem::path parent = path.parent_path().empty() ? std::filesystem::path(".") : path.parent_path();
 	const int fd = ::open(parent.c_str(), O_RDONLY | O_CLOEXEC);
 	if (fd == -1)
@@ -337,7 +337,7 @@ void commit_temp_file(const std::filesystem::path &temp_path, const std::filesys
 		throw anosecurekit::error(anosecurekit::error_code::invalid_input, "Output file already exists");
 	}
 	throw_backend_failure("File rename failed");
-#elif defined(__unix__) || defined(__APPLE__)
+#else
 	if (::link(temp_path.c_str(), output.c_str()) == 0)
 	{
 		std::error_code ec;
@@ -354,22 +354,6 @@ void commit_temp_file(const std::filesystem::path &temp_path, const std::filesys
 		throw anosecurekit::error(anosecurekit::error_code::invalid_input, "Output file already exists");
 	}
 	throw_backend_failure("File rename failed");
-#else
-	std::error_code ec;
-	const bool exists = std::filesystem::exists(output, ec);
-	if (ec)
-	{
-		throw_backend_failure("File status check failed");
-	}
-	if (exists)
-	{
-		throw anosecurekit::error(anosecurekit::error_code::invalid_input, "Output file already exists");
-	}
-	std::filesystem::rename(temp_path, output, ec);
-	if (ec)
-	{
-		throw_backend_failure("File rename failed");
-	}
 #endif
 }
 

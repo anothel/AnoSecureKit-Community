@@ -118,7 +118,7 @@ inode with mode `0600` (subject to umask) and prevents linking it by name.
 It retains the descriptor through authentication and delivery. Closing the
 descriptor or exiting releases the file. Use a trusted filesystem with room
 for the plaintext. Staging cleanup does not guarantee physical erasure.
-The option fails closed on Windows, macOS, and Linux filesystems without
+The option fails closed on Windows and on Linux filesystems without
 the required support.
 
 This describes the unpublished maintenance snapshot on `main`. Published
