@@ -72,7 +72,7 @@ run `anosecurekit --version`.
 shape, README and release-checklist version examples, documented local target
 names, package artifact version prefixes, staged release assets,
 `SHA256SUMS.txt`, the release SPDX SBOM, and release provenance attestation
-wiring. It also writes Homebrew, Conan, and vcpkg recipe drafts under
+wiring. It also writes Conan and vcpkg recipe drafts under
 `<build>/package-check/package-recipes` from the staged source archive URL and
 checksum.
 
@@ -86,7 +86,10 @@ executables.
 - Push to `main`.
 - Confirm `AnoSecureKit CI` passes.
 - Confirm the Linux sanitizer job passes.
-- Confirm the macOS package-check job passes.
+- Confirm Linux and Windows package and shared ABI jobs pass.
+- Check both native replacement artifacts for the reviewed main run,
+  `binary-replacement-ubuntu-latest` and `binary-replacement-windows-latest`.
+  Each must contain the frozen executable and matching evidence JSON.
 - Confirm `CodeQL` passes.
 - Confirm `SECURITY.md` still names a private vulnerability reporting path.
 
@@ -111,9 +114,12 @@ After the tag workflow finishes, check the GitHub Release for:
 - One `anosecurekit-X.Y.Z-release.spdx.json`.
 - One source `.zip`.
 - One source `.tar.gz`.
-- Binary archives from all package-check jobs, each prefixed by the CI artifact
-  name to avoid asset-name collisions.
-- GitHub artifact attestations for `SHA256SUMS.txt` and release archives.
+- One binary ZIP and TGZ per profile across seven package profiles. Linux
+  supplies GCC Release, Clang Release, GCC Debug, install-only and static.
+  Windows supplies MSVC Release and shared. Each binary name starts with
+  its CI artifact name.
+- Verify the SBOM lists 16 archives and the checksum file lists those
+  archives plus the SBOM. Require GitHub artifact attestations for all 18 assets.
 - Release title `AnoSecureKit Community vX.Y.Z`.
 - Confirm the published Release body exactly matches the section extracted from
   `docs/RELEASE_NOTES.md`. Both `gh release create` and `gh release edit` must use
@@ -123,7 +129,7 @@ After the tag workflow finishes, check the GitHub Release for:
   source and package artifacts.
 
 Download `SHA256SUMS.txt`, verify checksums, and verify GitHub artifact
-attestations for the checksum file and at least one archive:
+attestations for every asset. Example commands follow.
 
 ```sh
 sha256sum -c SHA256SUMS.txt
@@ -131,7 +137,7 @@ gh attestation verify SHA256SUMS.txt --repo anothel/AnoSecureKit-Community
 gh attestation verify anosecurekit-0.4.1-source.tar.gz --repo anothel/AnoSecureKit-Community
 ```
 
-Replace the archive name with the released version and asset you downloaded.
+Repeat with each published archive and the SBOM for the released version.
 Inspect `anosecurekit-X.Y.Z-release.spdx.json` to map release assets to their
 SHA-256 checksums without unpacking every archive.
 Keep the user-facing verification steps in `docs/VERIFY_RELEASE.md` aligned

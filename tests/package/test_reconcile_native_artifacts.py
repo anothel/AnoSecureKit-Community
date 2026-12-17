@@ -27,7 +27,6 @@ EXPIRY = "2026-12-14T12:00:00Z"
 NAMES = (
     "binary-replacement-ubuntu-latest",
     "binary-replacement-windows-latest",
-    "binary-replacement-macos-15",
 )
 SYNTHETIC_URL = "https://private.example.invalid/evidence?token=synthetic-secret"
 
@@ -128,21 +127,24 @@ class ReconciliationTests(unittest.TestCase):
 
     def test_warning_at_and_below_seven_days(self):
         self.artifacts[0]["expires_at"] = "2026-12-13T12:00:00.000001Z"
-        self.artifacts[1]["expires_at"] = "2026-12-13T12:00:00+00:00"
-        self.artifacts[2]["expires_at"] = "2026-12-06T12:00:00.000001Z"
-        self.write_fixtures()
-        code, report = self.reconcile()
-        self.assertEqual(code, 0)
-        self.assertEqual(report["artifacts"][1]["expires_at"], "2026-12-13T12:00:00Z")
-        self.assertEqual(report["warnings"], [
-            {"name": name, "code": "expires_within_seven_days"} for name in NAMES[1:]
-        ])
+        for expiry in ("2026-12-13T12:00:00+00:00", "2026-12-06T12:00:00.000001Z"):
+            with self.subTest(expiry=expiry):
+                self.artifacts[1]["expires_at"] = expiry
+                self.write_fixtures()
+                code, report = self.reconcile()
+                self.assertEqual(code, 0)
+                self.assertEqual(report["artifacts"][1]["expires_at"], expiry.replace("+00:00", "Z"))
+                self.assertEqual(report["warnings"], [
+                    {"name": NAMES[1], "code": "expires_within_seven_days"}
+                ])
 
     def test_missing_artifact_even_with_matching_total(self):
-        self.artifacts.pop()
-        self.listing["pages"][0]["body"]["total_count"] = 2
-        self.write_fixtures()
-        self.assert_rejected("missing_artifact")
+        for artifact in self.artifacts:
+            with self.subTest(remaining=artifact["name"]):
+                self.listing["pages"] = [self.page(1, None, [artifact])]
+                self.listing["pages"][0]["body"]["total_count"] = 1
+                self.write_fixtures()
+                self.assert_rejected("missing_artifact")
 
     def test_duplicate_artifact_name(self):
         self.artifacts[1]["name"] = NAMES[0]
@@ -156,7 +158,7 @@ class ReconciliationTests(unittest.TestCase):
 
     def test_unexpected_additional_artifact(self):
         self.artifacts.append(dict(self.artifacts[0], name=SYNTHETIC_URL))
-        self.listing["pages"][0]["body"]["total_count"] = 4
+        self.listing["pages"][0]["body"]["total_count"] = len(self.artifacts)
         self.write_fixtures()
         self.assert_rejected("unexpected_artifact")
 
@@ -270,10 +272,23 @@ class ReconciliationTests(unittest.TestCase):
                 self.write_fixtures()
                 self.assert_rejected("expired_artifact")
 
+    def test_valid_utc_clock_boundaries(self):
+        for clock in ("00:00:00Z", "23:59:59.999999+00:00"):
+            with self.subTest(clock=clock):
+                self.options["--verified-at"] = "2026-12-06T" + clock
+                expiry = "2026-12-15T" + clock
+                self.artifacts[0]["expires_at"] = expiry
+                self.write_fixtures()
+                code, report = self.reconcile()
+                self.assertEqual(code, 0)
+                self.assertEqual(report["artifacts"][0]["expires_at"], expiry.replace("+00:00", "Z"))
+
     def test_invalid_or_missing_expiry_timestamp(self):
         for timestamp in (None, True, "2026-02-30T12:00:00Z", "2026-12-15T12:00:00",
                           "2026-12-15T12:00:00+01:00", "2026-12-15T12:00:00-00:00",
-                          "2026-12-15", "2026-12-15T24:00:00Z"):
+                          "2026-12-15", "2026-12-15T24:00:00Z", "2026-12-15T24:00:00.000000+00:00",
+                          "2026-12-15T23:60:00Z", "2026-12-15T23:59:60Z",
+                          "2026-12-15T23:59:59.1234567Z"):
             with self.subTest(timestamp=timestamp):
                 self.artifacts[0]["expires_at"] = timestamp
                 self.write_fixtures()
@@ -284,7 +299,9 @@ class ReconciliationTests(unittest.TestCase):
 
     def test_invalid_or_missing_verification_timestamp(self):
         for timestamp in ("", "now", "2026-12-06T12:00:00", "2026-12-06T12:00:00+00:01",
-                          "2026-13-06T12:00:00Z"):
+                          "2026-13-06T12:00:00Z", "2026-12-06T24:00:00Z",
+                          "2026-12-06T24:00:00.000000+00:00", "2026-12-06T23:60:00Z",
+                          "2026-12-06T23:59:60Z", "2026-12-06T23:59:59.1234567Z"):
             with self.subTest(timestamp=timestamp):
                 self.options["--verified-at"] = timestamp
                 self.assert_rejected("invalid_verification_timestamp")
@@ -311,7 +328,7 @@ class ReconciliationTests(unittest.TestCase):
 
     def test_total_count_must_match_inventory_and_other_pages(self):
         body = self.listing["pages"][0]["body"]
-        for count in (2, 4, 3.0, "3", True, -1, None):
+        for count in (1, 3, 2.0, "2", True, -1, None):
             with self.subTest(count=count):
                 body["total_count"] = count
                 self.write_fixtures()
@@ -319,7 +336,7 @@ class ReconciliationTests(unittest.TestCase):
         self.listing["pages"] = [
             self.page(1, 2, self.artifacts[:1]), self.page(2, None, self.artifacts[1:]),
         ]
-        self.listing["pages"][1]["body"]["total_count"] = 2
+        self.listing["pages"][1]["body"]["total_count"] = 1
         self.write_fixtures()
         self.assert_rejected("artifact_count_mismatch")
 
@@ -343,7 +360,7 @@ class ReconciliationTests(unittest.TestCase):
         body["artifacts"] = {}
         self.write_fixtures()
         self.assert_rejected("invalid_artifact_listing")
-        body["artifacts"] = [None] * 3
+        body["artifacts"] = [None] * len(NAMES)
         self.write_fixtures()
         self.assert_rejected("invalid_artifact")
 
@@ -388,7 +405,6 @@ class ReconciliationTests(unittest.TestCase):
             "artifacts": [
                 {"name": NAMES[0], "expires_at": "2026-12-13T12:00:00Z"},
                 {"name": NAMES[1], "expires_at": EXPIRY},
-                {"name": NAMES[2], "expires_at": EXPIRY},
             ],
             "warnings": [{"name": NAMES[0], "code": "expires_within_seven_days"}],
         })

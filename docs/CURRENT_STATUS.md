@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # AnoSecureKit Community Current Status
 
+Community supports Linux and Windows only. See the [support matrix](../README.md#supported-platforms).
+
 Status date: 2026-11-25 (KST). Maintenance resumed under [REVIVAL_PLAN.md](REVIVAL_PLAN.md).
 Reviewed main baseline: `02704c48f0e6151b117b37ee3412494346cebd60`.
 

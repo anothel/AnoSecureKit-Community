@@ -32,7 +32,7 @@ a DLL class annotation; it does not change class layout or suppress other warnin
 
 - `shared-symbol-annotation-check` verifies the source visibility policy and
   rejects public export annotations in internal headers.
-- `shared-symbol-check` inspects an actual shared library. ELF and Mach-O builds
+- `shared-symbol-check` inspects an actual shared library. Linux ELF builds
   must match the reviewed demangled allowlist exactly. Windows uses DLL export
   inspection against `shared_symbol_allowlist_msvc.txt` for every export and
   exact counts for public function families, plus the annotation contract.
@@ -66,7 +66,7 @@ installed public headers; those internal exports were never a supported contract
 
 ## Platform validation follow-up
 
-The focused native frozen-binary workflow and exact pre-Phase-4 baseline are
+The Linux and Windows frozen-binary workflow and exact pre-Phase-4 baseline are
 recorded in [PLATFORM_VALIDATION_RESULTS.md](PLATFORM_VALIDATION_RESULTS.md).
 It builds against the earlier installed package once, checks baseline execution
 and a missing-runtime negative control, replaces only the runtime, and verifies

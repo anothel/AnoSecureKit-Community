@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: MPL-2.0
+import hashlib
+import json
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
@@ -74,6 +77,20 @@ class ArtifactValidation(unittest.TestCase):
         (self.artifacts / ".ignored.zip").touch()
         (self.artifacts / "manifest.txt").touch()
         self.validate(0, "Validated four")
+
+    def test_platform_in_config_and_archives(self):
+        previous = BINARY
+        for platform, status, message in (
+            ("Windows", 0, "Validated four"),
+            ("Darwin", 1, "Unsupported binary package identity"),
+        ):
+            with self.subTest(platform=platform):
+                binary = BINARY.replace("Linux", platform)
+                self.write_config(self.binary_config, binary, SOURCE)
+                for suffix in (".zip", ".tar.gz"):
+                    (self.artifacts / (previous + suffix)).rename(self.artifacts / (binary + suffix))
+                self.validate(status, message)
+                previous = binary
 
     def test_each_archive_missing(self):
         for name in ARCHIVES:
@@ -283,8 +300,8 @@ class WorkflowValidation(unittest.TestCase):
     def test_each_upload_rejects_missing_or_reordered_validator(self):
         validators = list(self.validator_step.finditer(self.workflow))
         uploads = list(self.upload_step.finditer(self.workflow))
-        self.assertEqual(len(validators), 5)
-        self.assertEqual(len(uploads), 5)
+        self.assertEqual(len(validators), 4)
+        self.assertEqual(len(uploads), 4)
         for validator, upload in zip(validators, uploads):
             with self.subTest(upload=upload.group(), mutation="removed"):
                 self.check_fixture(
@@ -300,7 +317,7 @@ class WorkflowValidation(unittest.TestCase):
 
     def test_each_upload_rejects_missing_error_setting(self):
         uploads = list(self.upload_step.finditer(self.workflow))
-        self.assertEqual(len(uploads), 5)
+        self.assertEqual(len(uploads), 4)
         for upload in uploads:
             with self.subTest(upload=upload.group()):
                 self.check_fixture(
@@ -312,7 +329,7 @@ class WorkflowValidation(unittest.TestCase):
 
     def test_validation_must_use_the_package_build_directory(self):
         validators = list(self.validator_step.finditer(self.workflow))
-        self.assertEqual(len(validators), 5)
+        self.assertEqual(len(validators), 4)
         for validator in validators:
             with self.subTest(offset=validator.start()):
                 self.check_fixture(
@@ -327,6 +344,73 @@ class WorkflowValidation(unittest.TestCase):
         self.assertEqual(self.workflow.count(profile), 1)
         self.check_fixture(self.workflow.replace(profile, ""), 1)
         self.check_fixture(self.workflow.replace(profile, profile + profile), 1)
+
+
+@unittest.skipUnless(sys.platform.startswith("linux"), "release staging runs on Linux")
+class ReleaseStaging(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.dist = self.root / "dist"
+        self.uploads = self.root / "release-artifacts"
+        self.archives = []
+        for profile in (
+            "ubuntu-latest-gcc-Release", "ubuntu-latest-clang-Release",
+            "ubuntu-latest-gcc-Debug", "windows-latest-msvc-Release",
+            "ubuntu-gcc-release-install-only", "ubuntu-gcc-release-static",
+            "windows-msvc-release-shared",
+        ):
+            directory = self.uploads / f"anosecurekit-{profile}-packages"
+            directory.mkdir(parents=True)
+            platform = "Windows-AMD64" if profile.startswith("windows") else "Linux-x86_64"
+            for kind in ("source", platform):
+                for suffix in (".zip", ".tar.gz"):
+                    path = directory / f"anosecurekit-7.12.3-{kind}{suffix}"
+                    path.write_bytes(b"synthetic archive")
+                    self.archives.append(path)
+
+    def run_step(self, name):
+        # Only local staging and SBOM generation. Stop at the next workflow step.
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        body = workflow.split(f"      - name: {name}\n        shell: bash\n        run: |\n")[1]
+        script = textwrap.dedent(body.split("\n      - name:", 1)[0])
+        return subprocess.run(
+            ["bash", "-c", script], cwd=self.root, capture_output=True, text=True,
+            env={"PATH": os.environ["PATH"], "GITHUB_REF_NAME": "v7.12.3"}, timeout=30,
+        )
+
+    def test_release_inventory_and_hashes(self):
+        for step in ("Prepare release assets", "Generate release SBOM"):
+            result = self.run_step(step)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        files = {path.name: path.read_bytes() for path in self.dist.iterdir()}
+        self.assertEqual(len(files), 18)
+        checksums = files.pop("SHA256SUMS.txt").decode().splitlines()
+        self.assertCountEqual(checksums, [
+            f"{hashlib.sha256(data).hexdigest()}  {name}" for name, data in files.items()
+        ])
+        sbom = json.loads(files.pop("anosecurekit-7.12.3-release.spdx.json"))
+        self.assertCountEqual([entry["name"] for entry in sbom["packages"]], files)
+        for entry in sbom["packages"]:
+            digest = hashlib.sha256(files[entry["name"]]).hexdigest()
+            self.assertEqual(entry["checksums"], [{"algorithm": "SHA256", "checksumValue": digest}])
+
+    def test_each_upload_member_required(self):
+        for path in self.archives:
+            with self.subTest(archive=path):
+                missing = path.rename(self.root / "missing")
+                result = self.run_step("Prepare release assets")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(path.parent.name, result.stderr)
+                missing.rename(path)
+                shutil.rmtree(self.dist)
+
+    def test_extra_profile_rejected(self):
+        (self.uploads / "unexpected").mkdir()
+        result = self.run_step("Prepare release assets")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("exactly seven package profiles", result.stderr)
 
 
 if __name__ == "__main__":

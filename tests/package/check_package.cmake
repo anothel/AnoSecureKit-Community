@@ -171,15 +171,14 @@ endif()
 # build tree, an absolute install path, or a caller-provided loader path.
 if(UNIX)
   file(GLOB shared_libraries
-    "${_anosecurekit_install_prefix}/lib/libanosecurekit.so*"
-    "${_anosecurekit_install_prefix}/lib/libanosecurekit*.dylib")
+    "${_anosecurekit_install_prefix}/lib/libanosecurekit.so*")
   if(shared_libraries)
     set(relocated_prefix "${ANOSECUREKIT_PACKAGE_CHECK_ROOT}/relocated-install")
     file(REMOVE_RECURSE "${relocated_prefix}")
     file(MAKE_DIRECTORY "${relocated_prefix}")
     file(COPY "${_anosecurekit_install_prefix}/" DESTINATION "${relocated_prefix}")
     execute_process(COMMAND "${CMAKE_COMMAND}" -E env
-      --unset=LD_LIBRARY_PATH --unset=DYLD_LIBRARY_PATH
+      --unset=LD_LIBRARY_PATH
       "${relocated_prefix}/bin/anosecurekit" --version
       RESULT_VARIABLE relocation_result OUTPUT_VARIABLE relocation_output
       ERROR_VARIABLE relocation_error)

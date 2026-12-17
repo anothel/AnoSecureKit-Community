@@ -9,6 +9,12 @@ next release version or authorize publication. PRs #1–#5 are merged on main;
 there is no new release evidence or provenance implied by local package staging.
 A maintainer must choose the version and review the matching section before tagging.
 
+### Platform support
+
+- Community now supports Linux and Windows only. Official macOS support and
+  Homebrew recipe generation have ended. Earlier validation results describe
+  the tested revisions.
+
 ### Resumed maintenance (2026-11)
 
 - Fix owned-temp cleanup after fdopen failure, report temporary unlink failures,

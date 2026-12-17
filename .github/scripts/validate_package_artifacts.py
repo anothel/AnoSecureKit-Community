@@ -93,6 +93,9 @@ def expected_archives(build):
         raise ValidationError("Inconsistent source package identity across CPack configurations")
     if binary.lower() == source.lower():
         raise ValidationError("Binary and source package identities collide")
+    prefix = re.fullmatch(r"(anosecurekit-[0-9]+[.][0-9]+[.][0-9]+)-source", source)
+    if not prefix or not re.fullmatch(re.escape(prefix[1]) + r"-(Linux|Windows)-[A-Za-z0-9_+.-]+", binary):
+        raise ValidationError("Unsupported binary package identity")
     return {stem + suffix for stem in (binary, source) for suffix in SUFFIXES}
 
 

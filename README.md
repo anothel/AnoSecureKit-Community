@@ -157,6 +157,16 @@ Compatibility links remain at [`docs/EDITIONS.md`](docs/EDITIONS.md),
 [`docs/ANOCRYPTO_BOUNDARY.md`](docs/ANOCRYPTO_BOUNDARY.md), and
 [`docs/BACKEND_ARCHITECTURE.md`](docs/BACKEND_ARCHITECTURE.md).
 
+## Supported platforms
+
+Community supports Linux and Windows only. Official macOS support has ended.
+Past releases and test records retain their original platform inventories.
+
+| Platform | CI toolchains | OpenSSL 3.x | Shared library checks |
+| --- | --- | --- | --- |
+| Linux | GCC and Clang | System packages | ELF exports and installed consumers |
+| Windows | MSVC | vcpkg | DLL exports and installed consumers |
+
 ## Requirements
 
 - C++20 compiler.
@@ -168,6 +178,10 @@ Compatibility links remain at [`docs/EDITIONS.md`](docs/EDITIONS.md),
 
 Contributor workflow: see [CONTRIBUTING.md](CONTRIBUTING.md) for the
 one-command local release check.
+
+On Debian or Ubuntu, install the build tools and OpenSSL headers with
+`sudo apt-get install build-essential cmake libssl-dev`. The POSIX CLI security
+tests also require Python 3.7 or newer.
 
 Generic CMake:
 
@@ -218,7 +232,7 @@ and verifies that the extracted source can configure, build, install, and run
 `<build>/package-check/release-assets`, writes `SHA256SUMS.txt`, and then checks
 SemVer, README/release-checklist version examples, documented local targets,
 package artifact version prefixes, staged release asset checksums, and release
-provenance attestation wiring. It also writes Homebrew, Conan, and vcpkg recipe
+provenance attestation wiring. It also writes Conan and vcpkg recipe
 drafts under `<build>/package-check/package-recipes` using the staged source
 archive URL and checksum.
 
@@ -898,7 +912,8 @@ GitHub Actions runs the main supported build and package surfaces:
 - Linux static-library package and consumer check.
 - Windows shared-library package and consumer check.
 - Linux Clang Debug sanitizer job with AddressSanitizer and UndefinedBehaviorSanitizer.
-- macOS AppleClang Release package-check job with Homebrew OpenSSL 3.
+- Linux GCC and Clang shared-library ABI checks.
+- Native frozen-binary replacement on Linux and Windows in a separate workflow.
 - CPack binary and source package artifact uploads.
 
 `release-workflow-check` locally guards the release workflow shape, artifact

@@ -20,7 +20,7 @@ fetches GoogleTest through `FetchContent`.
 When changing the fallback version:
 
 1. Update the `GIT_TAG` in `CMakeLists.txt`.
-2. Update any GoogleTest cache-key text in `.github/workflows/anosecurekit-ci.yml`.
+2. Keep GoogleTest pinned to a reviewed commit and leave source caching disabled.
 3. Update README dependency notes if the supported workflow changes.
 4. Run `release-preflight`.
 
@@ -30,7 +30,7 @@ test builds can pass `-DFETCHCONTENT_SOURCE_DIR_GOOGLETEST=/path/to/googletest`.
 ## OpenSSL
 
 AnoSecureKit requires OpenSSL Crypto 3.0 or newer. CI uses system packages on
-Linux, Homebrew OpenSSL 3 on macOS, and vcpkg OpenSSL on Windows.
+Linux and vcpkg OpenSSL on Windows.
 
 OpenSSL version or provider policy changes must update README,
 `docs/SECURITY_MODEL.md`, and release checks when behavior changes. Provider

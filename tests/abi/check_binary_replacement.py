@@ -58,9 +58,6 @@ for label, tree in [('old', old), ('new', source)]:
          '-DANOSECUREKIT_BUILD_CLI=OFF', '-DANOSECUREKIT_INSTALL_CLI=OFF'] + extra)
     run(['cmake', '--build', build, '--config', 'Release'])
     if label == 'new':
-        if __import__('sys').platform == 'darwin':
-            run(['nm', '-gU', '-C', build / 'libanosecurekit.dylib'])
-            run(['nm', '-m', '-C', build / 'libanosecurekit.dylib'])
         run(['cmake', '--build', build, '--config', 'Release', '--target', 'shared-symbol-check', 'shared-package-check'])
     run(['cmake', '--install', build, '--config', 'Release', '--prefix', install])
 
@@ -74,14 +71,12 @@ exe = next(x for x in [consumer / 'Release/anosecurekit_consumer.exe',
                        consumer / 'anosecurekit_consumer.exe',
                        consumer / 'anosecurekit_consumer'] if x.is_file())
 frozen = digest(exe)
-name = 'anosecurekit.dll' if os.name == 'nt' else (
-    'libanosecurekit.dylib' if __import__('sys').platform == 'darwin' else 'libanosecurekit.so')
+name = 'anosecurekit.dll' if os.name == 'nt' else 'libanosecurekit.so'
 lib = next(prefix.rglob(name)).resolve()
 replacement = next((work / 'new-install').rglob(name)).resolve()
 env = os.environ.copy()
 env['PATH'] = str(prefix / 'bin') + os.pathsep + env['PATH']
 env['LD_LIBRARY_PATH'] = str(lib.parent)
-env['DYLD_LIBRARY_PATH'] = str(lib.parent)
 # Use a private temp directory: the historical consumer uses fixed temp names.
 scratch = work / 'scratch'
 scratch.mkdir()
