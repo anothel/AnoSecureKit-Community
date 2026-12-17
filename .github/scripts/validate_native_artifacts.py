@@ -128,7 +128,7 @@ def read_evidence(path, checkout_sha):
 def find_executable(root, runner_os):
     if runner_os == "Windows":
         allowed = {path.as_posix() for path in WINDOWS_EXECUTABLES}
-    elif runner_os in ("Linux", "macOS"):
+    elif runner_os == "Linux":
         allowed = {UNIX_EXECUTABLE.as_posix()}
     else:
         raise ValidationError("unsupported runner OS")

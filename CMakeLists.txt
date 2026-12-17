@@ -227,18 +227,13 @@ if(ANOSECUREKIT_BUILD_CLI)
     src/cli/main.cpp)
 
   set_target_properties(anosecurekit_cli PROPERTIES OUTPUT_NAME anosecurekit)
-  if(BUILD_SHARED_LIBS AND UNIX)
+  if(BUILD_SHARED_LIBS AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # Keep extracted/install-prefix-moved CLI packages self-contained with
     # respect to our own library. OpenSSL remains a platform dependency.
     file(RELATIVE_PATH _anosecurekit_cli_to_lib
       "${CMAKE_INSTALL_FULL_BINDIR}" "${CMAKE_INSTALL_FULL_LIBDIR}")
-    if(APPLE)
-      set(_anosecurekit_loader_origin "@loader_path")
-    else()
-      set(_anosecurekit_loader_origin "$ORIGIN")
-    endif()
     set_property(TARGET anosecurekit_cli APPEND PROPERTY INSTALL_RPATH
-      "${_anosecurekit_loader_origin}/${_anosecurekit_cli_to_lib}")
+      "$ORIGIN/${_anosecurekit_cli_to_lib}")
   endif()
 
 
@@ -389,7 +384,7 @@ add_custom_target(benchmarks-check
   USES_TERMINAL)
 
 if(ANOSECUREKIT_BUILD_FUZZ)
-  if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
     message(FATAL_ERROR "ANOSECUREKIT_BUILD_FUZZ=ON requires Clang with libFuzzer support")
   endif()
 

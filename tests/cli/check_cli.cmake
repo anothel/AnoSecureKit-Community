@@ -55,19 +55,11 @@ function(assert_private_output_file path)
   endif()
 
   if(UNIX)
-    if(APPLE)
-      execute_process(
-        COMMAND stat -f %Lp "${path}"
-        RESULT_VARIABLE stat_result
-        OUTPUT_VARIABLE mode
-        ERROR_VARIABLE stat_stderr)
-    else()
-      execute_process(
-        COMMAND stat -c %a "${path}"
-        RESULT_VARIABLE stat_result
-        OUTPUT_VARIABLE mode
-        ERROR_VARIABLE stat_stderr)
-    endif()
+    execute_process(
+      COMMAND stat -c %a "${path}"
+      RESULT_VARIABLE stat_result
+      OUTPUT_VARIABLE mode
+      ERROR_VARIABLE stat_stderr)
 
     if(NOT stat_result EQUAL 0)
       message(FATAL_ERROR "Failed to inspect output permissions: ${path}. stderr=${stat_stderr}")

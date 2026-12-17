@@ -62,10 +62,12 @@ class ArtifactTests(unittest.TestCase):
     def validate(self, runner_os="Linux"):
         return validator.validate_artifacts(self.root, runner_os, CANDIDATE)
 
-    def test_valid_linux_and_macos(self):
-        for runner_os in ("Linux", "macOS"):
-            with self.subTest(runner_os=runner_os):
-                self.assertEqual(self.validate(runner_os), UNIX)
+    def test_valid_linux(self):
+        self.assertEqual(self.validate("Linux"), UNIX)
+
+    def test_unsupported_runner(self):
+        with self.assertRaisesRegex(validator.ValidationError, "unsupported runner OS"):
+            self.validate("macOS")
 
     def test_valid_windows_root_and_release(self):
         (self.root / UNIX).unlink()
@@ -185,10 +187,8 @@ class ArtifactTests(unittest.TestCase):
         with self.assertRaisesRegex(validator.ValidationError, "unexpected"):
             self.validate("Windows")
         self.write_binary(WINDOWS)
-        for runner_os in ("Linux", "macOS"):
-            with self.subTest(runner_os=runner_os):
-                with self.assertRaisesRegex(validator.ValidationError, "unexpected"):
-                    self.validate(runner_os)
+        with self.assertRaisesRegex(validator.ValidationError, "unexpected"):
+            self.validate("Linux")
 
     def make_symlink(self, path, target, directory=False):
         try:
@@ -286,7 +286,8 @@ class WorkflowTests(unittest.TestCase):
             "      - name: Validate mandatory binary and evidence\n"
         )
         self.assertTrue(separator)
-        self.assertIn("Frozen binary replacement (Unix)", producer)
+        self.assertIn("os: [ubuntu-latest, windows-latest]", producer)
+        self.assertIn("Frozen binary replacement (Linux)", producer)
         self.assertIn("Frozen binary replacement (Windows)", producer)
         self.validation, separator, uploads = gates.partition(
             "      - name: Retain immutable binary and evidence\n"

@@ -9,6 +9,8 @@ must not carry a second task list. The active execution record is
 
 ## Current Direction
 
+Maintenance covers Linux and Windows only.
+
 PRs #1–#5 are merged. Phase 6 records release engineering and remaining risks.
 Phase 3 bounded verification is complete. See the
 [fuzz and coverage evidence](COVERAGE.md#phase-3-bounded-verification).

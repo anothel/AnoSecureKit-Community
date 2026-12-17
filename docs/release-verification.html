@@ -67,7 +67,9 @@
 
     <section class="section">
       <h2>Checksum verification</h2>
-      <p>On Linux or macOS:</p>
+      <p>Current builds target Linux and Windows only. For earlier releases,
+        use the inventory published with that version.</p>
+      <p>On Linux:</p>
       <pre><code>sha256sum -c SHA256SUMS.txt</code></pre>
       <p>On Windows PowerShell, compare the printed digest with `SHA256SUMS.txt`:</p>
       <pre><code>Get-FileHash .\anosecurekit-0.4.0-source.tar.gz -Algorithm SHA256</code></pre>
@@ -80,7 +82,8 @@
 gh attestation verify anosecurekit-0.4.0-source.tar.gz --repo anothel/AnoSecureKit-Community</code></pre>
       <p>
         The attestation should point back to the `anothel/AnoSecureKit-Community` repository
-        and its release workflow.
+        and its release workflow. For a full release check, verify all 18 assets
+        under the current policy, including the SBOM and checksums.
       </p>
     </section>
 

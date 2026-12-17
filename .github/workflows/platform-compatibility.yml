@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-15]
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -23,21 +23,14 @@ jobs:
       - name: Linux dependencies
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libssl-dev ninja-build
-      - name: macOS dependencies
-        if: runner.os == 'macOS'
-        run: brew install ninja openssl@3
       - name: Windows dependencies
         if: runner.os == 'Windows'
         run: vcpkg install openssl:x64-windows
-      - name: Frozen binary replacement (Unix)
-        if: runner.os != 'Windows'
+      - name: Frozen binary replacement (Linux)
+        if: runner.os == 'Linux'
         shell: bash
         run: |
-          args=()
-          if [[ "$RUNNER_OS" == macOS ]]; then
-            args+=("-DOPENSSL_ROOT_DIR=$(brew --prefix openssl@3)")
-          fi
-          python3 tests/abi/check_binary_replacement.py . "$RUNNER_TEMP/binary-replacement" -- -G Ninja "${args[@]}"
+          python3 tests/abi/check_binary_replacement.py . "$RUNNER_TEMP/binary-replacement" -- -G Ninja
       - name: Frozen binary replacement (Windows)
         if: runner.os == 'Windows'
         shell: pwsh

@@ -155,6 +155,11 @@ jobs:
           -DANOSECUREKIT_BUILD_TESTS=ON
           -DANOSECUREKIT_WARNINGS_AS_ERRORS=ON
 
+      - name: Check platform policy and artifact validators
+        run: |
+          cmake --build build --target document-alignment-check release-workflow-check
+          python3 -B -m unittest discover -s tests/package
+
       - name: Build and test
         run: cmake --build build --config Release --target check
 
@@ -301,43 +306,6 @@ jobs:
           UBSAN_OPTIONS: print_stacktrace=1
         run: cmake --build build --config Debug --target check
 
-  macos-package:
-    name: macos-latest appleclang Release package
-    runs-on: macos-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Install macOS dependencies
-        run: brew install ninja openssl@3
-
-      - name: Configure CMake
-        run: >
-          cmake -S . -B build -G Ninja
-          -DCMAKE_BUILD_TYPE=Release
-          -DANOSECUREKIT_BUILD_TESTS=ON
-          -DANOSECUREKIT_WARNINGS_AS_ERRORS=ON
-          -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)"
-
-      - name: Build and test
-        run: cmake --build build --config Release --target check
-
-      - name: Package check
-        run: cmake --build build --config Release --target package-check
-
-      - name: Validate package artifacts
-        run: python3 .github/scripts/validate_package_artifacts.py build
-
-      - name: Upload package artifacts
-        uses: actions/upload-artifact@v7
-        with:
-          name: anosecurekit-macos-clang-release-packages
-          path: |
-            build/package-check/artifacts/*.zip
-            build/package-check/artifacts/*.tar.gz
-          if-no-files-found: error
-
   skp1-fuzz:
     if: >-
       ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main' &&
@@ -410,7 +378,7 @@ jobs:
   release:
     name: GitHub Release
     runs-on: ubuntu-latest
-    needs: [build, install-only, linux-static, windows-shared, linux-shared-abi, linux-sanitizers, macos-package]
+    needs: [build, install-only, linux-static, windows-shared, linux-shared-abi, linux-sanitizers]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: write
@@ -443,8 +411,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p dist
-          shopt -s globstar nullglob
+          mkdir dist
+          shopt -s nullglob dotglob
           tag_version="${GITHUB_REF_NAME#v}"
           if [[ ! "$tag_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "Release tag is not SemVer: ${GITHUB_REF_NAME}" >&2
@@ -462,9 +430,33 @@ jobs:
             "anosecurekit-ubuntu-gcc-release-install-only-packages"
             "anosecurekit-ubuntu-gcc-release-static-packages"
             "anosecurekit-windows-msvc-release-shared-packages"
-            "anosecurekit-macos-clang-release-packages"
           )
           expected_binary_suffixes=(".zip" ".tar.gz")
+          # Each profile uploads a source pair and a platform-specific binary pair.
+          profiles=(release-artifacts/*)
+          if (( ${#profiles[@]} != 7 )); then
+            echo "Expected exactly seven package profiles" >&2
+            exit 1
+          fi
+          for profile in "${expected_binary_artifacts[@]}"; do
+            directory="release-artifacts/$profile"
+            archives=("$directory"/*)
+            platform=Linux
+            if [[ "$profile" == anosecurekit-windows-* ]]; then
+              platform=Windows
+            fi
+            binaries=("$directory/anosecurekit-$tag_version-$platform-"*.zip)
+            if (( ${#archives[@]} != 4 || ${#binaries[@]} != 1 )); then
+              echo "Unexpected archive inventory for $profile" >&2
+              exit 1
+            fi
+            for file in "$directory/$expected_source_zip" "$directory/$expected_source_tgz" "${binaries[0]}" "${binaries[0]%.zip}.tar.gz"; do
+              if [[ ! -f "$file" || ! -s "$file" || -L "$file" ]]; then
+                echo "Missing or invalid archive for $profile" >&2
+                exit 1
+              fi
+            done
+          done
           for artifact in release-artifacts/*/anosecurekit-"$tag_version"-*.zip release-artifacts/*/anosecurekit-"$tag_version"-*.tar.gz; do
             if [[ ! -f "$artifact" ]]; then
               continue
@@ -477,7 +469,7 @@ jobs:
               exit 1
             fi
 
-            if [[ "$base" == *-source.* ]]; then
+            if [[ "$base" == "$expected_source_zip" || "$base" == "$expected_source_tgz" ]]; then
               if [[ -z "${copied_source[$base]+x}" ]]; then
                 cp "$artifact" "dist/$base"
                 copied_source[$base]=1
@@ -499,7 +491,7 @@ jobs:
           for expected_binary_artifact in "${expected_binary_artifacts[@]}"; do
             for expected_binary_suffix in "${expected_binary_suffixes[@]}"; do
               expected_binary_matches=(dist/"${expected_binary_artifact}-anosecurekit-${tag_version}-"*"$expected_binary_suffix")
-              if [[ "${#expected_binary_matches[@]}" -eq 0 ]]; then
+              if [[ "${#expected_binary_matches[@]}" -ne 1 ]]; then
                 echo "No binary $expected_binary_suffix package artifact found for $expected_binary_artifact" >&2
                 exit 1
               fi
@@ -529,6 +521,8 @@ jobs:
               path for path in dist.iterdir()
               if path.is_file() and path.name not in {sbom_name, "SHA256SUMS.txt"}
           )
+          if len(assets) != 16:
+              raise SystemExit("Expected 14 binary and 2 source archives")
           packages = []
           for asset in assets:
               spdx_id = re.sub(r"[^A-Za-z0-9.-]", "-", asset.name)

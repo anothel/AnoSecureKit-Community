@@ -53,43 +53,15 @@ set(_anosecurekit_release_url
 set(_anosecurekit_recipe_dir "${ANOSECUREKIT_PACKAGE_CHECK_ROOT}/package-recipes")
 file(REMOVE_RECURSE "${_anosecurekit_recipe_dir}")
 file(MAKE_DIRECTORY
-  "${_anosecurekit_recipe_dir}/homebrew"
   "${_anosecurekit_recipe_dir}/conan"
   "${_anosecurekit_recipe_dir}/vcpkg")
-
-set(_anosecurekit_homebrew_formula "${_anosecurekit_recipe_dir}/homebrew/anosecurekit.rb")
-file(WRITE "${_anosecurekit_homebrew_formula}"
-"class Anosecurekit < Formula
-  desc \"Small C++20 security utility library\"
-  homepage \"https://github.com/anothel/AnoSecureKit-Community\"
-  url \"${_anosecurekit_release_url}\"
-  sha256 \"${_anosecurekit_source_sha256}\"
-  license \"MPL-2.0\"
-
-  depends_on \"cmake\" => :build
-  depends_on \"openssl@3\"
-
-  def install
-    system \"cmake\", \"-S\", \".\", \"-B\", \"build\",
-      \"-DBUILD_TESTING=OFF\",
-      \"-DANOSECUREKIT_BUILD_TESTS=OFF\",
-      \"-DOPENSSL_ROOT_DIR=#{Formula[\"openssl@3\"].opt_prefix}\",
-      *std_cmake_args
-    system \"cmake\", \"--build\", \"build\"
-    system \"cmake\", \"--install\", \"build\"
-  end
-
-  test do
-    assert_match \"anosecurekit ${ANOSECUREKIT_PROJECT_VERSION}\", shell_output(\"#{bin}/anosecurekit --version\")
-  end
-end
-")
 
 set(_anosecurekit_conan_recipe "${_anosecurekit_recipe_dir}/conan/conanfile.py")
 file(WRITE "${_anosecurekit_conan_recipe}"
 "from os.path import join
 
 from conan import ConanFile
+from conan.errors import ConanInvalidConfiguration
 from conan.tools.cmake import CMake, CMakeDeps, CMakeToolchain, cmake_layout
 from conan.tools.files import copy, get
 
@@ -103,6 +75,10 @@ class AnoSecureKitConan(ConanFile):
     settings = \"os\", \"compiler\", \"build_type\", \"arch\"
     options = {\"shared\": [True, False], \"with_cli\": [True, False]}
     default_options = {\"shared\": False, \"with_cli\": True}
+
+    def validate(self):
+        if str(self.settings.os) not in (\"Linux\", \"Windows\"):
+            raise ConanInvalidConfiguration(\"Supported platforms are Linux and Windows\")
 
     def requirements(self):
         self.requires(\"openssl/[>=3.0 <4]\")
@@ -145,6 +121,7 @@ file(WRITE "${_anosecurekit_vcpkg_json}"
   \"description\": \"Small C++20 security utility library\",
   \"homepage\": \"https://github.com/anothel/AnoSecureKit-Community\",
   \"license\": \"MPL-2.0\",
+  \"supports\": \"linux | windows\",
   \"dependencies\": [
     \"openssl\",
     {
@@ -185,7 +162,6 @@ vcpkg_install_copyright(FILE_LIST \"\${SOURCE_PATH}/LICENSE\")
 ")
 
 foreach(_anosecurekit_recipe IN ITEMS
-    "${_anosecurekit_homebrew_formula}"
     "${_anosecurekit_conan_recipe}"
     "${_anosecurekit_vcpkg_json}"
     "${_anosecurekit_vcpkg_portfile}")
@@ -203,18 +179,13 @@ foreach(_anosecurekit_recipe IN ITEMS
   endif()
 endforeach()
 
-file(READ "${_anosecurekit_homebrew_formula}" _anosecurekit_homebrew_text)
 file(READ "${_anosecurekit_conan_recipe}" _anosecurekit_conan_text)
 file(READ "${_anosecurekit_vcpkg_portfile}" _anosecurekit_vcpkg_text)
 
-foreach(_anosecurekit_text IN ITEMS
-    "${_anosecurekit_homebrew_text}"
-    "${_anosecurekit_conan_text}")
-  string(FIND "${_anosecurekit_text}" "${_anosecurekit_source_sha256}" _anosecurekit_sha_at)
-  if(_anosecurekit_sha_at EQUAL -1)
-    message(FATAL_ERROR "Package recipe is missing source SHA256")
-  endif()
-endforeach()
+string(FIND "${_anosecurekit_conan_text}" "${_anosecurekit_source_sha256}" _anosecurekit_sha_at)
+if(_anosecurekit_sha_at EQUAL -1)
+  message(FATAL_ERROR "Conan recipe is missing source SHA256")
+endif()
 
 string(FIND "${_anosecurekit_vcpkg_text}" "${_anosecurekit_source_sha512}" _anosecurekit_sha512_at)
 if(_anosecurekit_sha512_at EQUAL -1)
