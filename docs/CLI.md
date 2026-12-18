@@ -252,6 +252,9 @@ prints command-specific usage for the supported commands. Known commands with
 the wrong shape print that command's usage to stderr. Packet and file command
 conflicts report the specific duplicate, conflicting input or packet source,
 conflicting key source, conflicting AAD source, or unsupported option.
+The CLI omits unrecognized option text from diagnostics because it may contain
+sensitive data. Command-line arguments may still appear in shell history or
+process listings.
 
 ## Password input sources
 

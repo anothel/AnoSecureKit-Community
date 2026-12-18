@@ -760,7 +760,7 @@ file_command_options parse_file_command_options(int argc, char **argv)
 		{
 			if (!requires_output)
 			{
-				throw std::runtime_error(std::string("unsupported file option: ") + std::string(option));
+				throw std::runtime_error("unsupported file option: --out");
 			}
 			reject_duplicate(options.has_output, option);
 			options.output = std::filesystem::path(value);
@@ -787,7 +787,7 @@ file_command_options parse_file_command_options(int argc, char **argv)
 		}
 		else
 		{
-			throw std::runtime_error(std::string("unsupported file option: ") + std::string(option));
+			throw std::runtime_error("unsupported file option");
 		}
 	}
 
@@ -1506,7 +1506,7 @@ wrap_key_options parse_wrap_key_options(int argc, char **argv)
 		}
 		else
 		{
-			throw std::runtime_error(std::string("unsupported key wrapping option: ") + std::string(option));
+			throw std::runtime_error("unsupported key wrapping option");
 		}
 	}
 
@@ -1557,7 +1557,7 @@ unwrap_key_options parse_unwrap_key_options(int argc, char **argv)
 		}
 		else
 		{
-			throw std::runtime_error(std::string("unsupported key wrapping option: ") + std::string(option));
+			throw std::runtime_error("unsupported key wrapping option");
 		}
 	}
 
@@ -1617,7 +1617,7 @@ encrypt_options parse_encrypt_options(int argc, char **argv)
 		}
 		else
 		{
-			throw std::runtime_error(std::string("unsupported packet option: ") + std::string(option));
+			throw std::runtime_error("unsupported packet option");
 		}
 	}
 
@@ -1677,7 +1677,7 @@ decrypt_options parse_decrypt_options(int argc, char **argv)
 		}
 		else
 		{
-			throw std::runtime_error(std::string("unsupported packet option: ") + std::string(option));
+			throw std::runtime_error("unsupported packet option");
 		}
 	}
 

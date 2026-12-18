@@ -27,6 +27,20 @@ with tempfile.TemporaryDirectory() as tmp:
     root = pathlib.Path(tmp)
     plain = root / 'plain'
     plain.write_bytes(b'payload\x00\xff')
+    # An unrecognized option can contain an inline or misplaced secret.
+    output = root / 'unexpected-output'
+    for commands, category in (
+        (('wrap-key', 'unwrap-key'), 'key wrapping'),
+        (('encrypt', 'decrypt'), 'packet'),
+        (('seal-file', 'open-file', 'verify-file'), 'file'),
+    ):
+        expected = f'unsupported {category} option{os.linesep}'.encode()
+        for command in commands:
+            for token in ('--key-hex=secret-sentinel', 'secret-sentinel'):
+                result = run([command, token, 'ignored', '--in', str(plain), '--out', str(output)])
+                assert result.stderr == expected
+                assert not output.exists()
+
     password = root / 'password'
     password.write_bytes(b' secret-sentinel\x00\xff\r\n')
     packet = root / 'packet'

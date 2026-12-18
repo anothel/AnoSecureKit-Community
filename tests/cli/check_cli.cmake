@@ -517,7 +517,7 @@ run_cli_failure("conflicting packet options\n" unwrap-key --packet-hex "${wrappe
 run_cli_failure("duplicate option: --out\n" wrap-key --key-file "${key_to_wrap_file}" --wrapping-key-file "${wrapping_key_file}" --out "${CMAKE_CURRENT_BINARY_DIR}/duplicate-wrap-a.skt" --out "${CMAKE_CURRENT_BINARY_DIR}/duplicate-wrap-b.skt")
 run_cli_failure("${expected_wrap_key_help}" wrap-key --key-file "${key_to_wrap_file}")
 run_cli_failure("${expected_unwrap_key_help}" unwrap-key --packet-file "${wrapped_key_file}")
-run_cli_failure("unsupported key wrapping option: --unknown\n" wrap-key --key-file "${key_to_wrap_file}" --wrapping-key-file "${wrapping_key_file}" --unknown value)
+run_cli_failure("unsupported key wrapping option\n" wrap-key --key-file "${key_to_wrap_file}" --wrapping-key-file "${wrapping_key_file}" --unknown value)
 
 set(packet_stdout_plaintext "packet plaintext")
 string(LENGTH "${packet_stdout_plaintext}" packet_stdout_plaintext_length)
@@ -588,8 +588,8 @@ run_cli_failure("conflicting packet options\n" decrypt --packet-hex "${packet_kn
 run_cli_failure("duplicate option: --out\n" encrypt --text abc --key-file "${packet_key_file}" --out "${CMAKE_CURRENT_BINARY_DIR}/duplicate-packet-output-a.skt" --out "${CMAKE_CURRENT_BINARY_DIR}/duplicate-packet-output-b.skt")
 run_cli_failure("${expected_encrypt_help}" encrypt --text abc)
 run_cli_failure("${expected_decrypt_help}" decrypt --packet-file "${packet_file}")
-run_cli_failure("unsupported packet option: --unknown\n" encrypt --text abc --key-file "${packet_key_file}" --unknown value)
-run_cli_failure("unsupported packet option: --unknown\n" decrypt --packet-file "${packet_file}" --key-file "${packet_key_file}" --unknown value)
+run_cli_failure("unsupported packet option\n" encrypt --text abc --key-file "${packet_key_file}" --unknown value)
+run_cli_failure("unsupported packet option\n" decrypt --packet-file "${packet_file}" --key-file "${packet_key_file}" --unknown value)
 run_cli_failure("hex input must contain an even number of characters\n" decrypt --packet-hex 123 --key-file "${packet_key_file}")
 run_cli_failure("Invalid AEAD packet\n" decrypt --packet-hex 534b54310100 --key-file "${packet_key_file}")
 
@@ -831,5 +831,5 @@ run_cli_failure("conflicting AAD options\n" open-file --in "${aad_text_sealed}" 
 run_cli_failure("${expected_seal_file_help}" seal-file --in "${plain_file}" --key-hex "${file_key}")
 run_cli_failure("${expected_open_file_help}" open-file --in "${sealed_file}" --key-hex "${file_key}")
 run_cli_failure("Output file already exists\n" open-file --in "${sealed_file}" --out "${existing_output}" --key-hex "${file_key}")
-run_cli_failure("unsupported file option: --unknown\n" seal-file --in "${plain_file}" --out "${CMAKE_CURRENT_BINARY_DIR}/unknown-option.skf" --unknown value --key-hex "${file_key}")
-run_cli_failure("unsupported file option: --unknown\n" open-file --in "${sealed_file}" --out "${CMAKE_CURRENT_BINARY_DIR}/unknown-open-option.txt" --unknown value --key-hex "${file_key}")
+run_cli_failure("unsupported file option\n" seal-file --in "${plain_file}" --out "${CMAKE_CURRENT_BINARY_DIR}/unknown-option.skf" --unknown value --key-hex "${file_key}")
+run_cli_failure("unsupported file option\n" open-file --in "${sealed_file}" --out "${CMAKE_CURRENT_BINARY_DIR}/unknown-open-option.txt" --unknown value --key-hex "${file_key}")
