@@ -9,6 +9,7 @@ import pathlib
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 if os.name != 'nt':
@@ -34,7 +35,10 @@ if '--worker' not in sys.argv:
         markers = re.findall(rb'console-stage [0-9]+ [a-z]+', diagnostics)
         detail = markers[-1].decode() if markers else 'worker setup'
         raise SystemExit('isolated Windows console regression failed: ' + detail)
-    print('PASS: native isolated Win32 console input')
+    require_pages = (b'cp949', b'utf-8')
+    if not all(page in diagnostics for page in require_pages):
+        raise SystemExit('missing console encoding evidence')
+    print('PASS: native isolated Win32 console input, CP949 and UTF-8 round trips')
     raise SystemExit(0)
 
 import ctypes as c
@@ -68,6 +72,7 @@ for name, args, result in [
     ('FlushConsoleInputBuffer', [w.HANDLE], w.BOOL),
     ('WriteConsoleInputW', [w.HANDLE, c.POINTER(Record), w.DWORD, c.POINTER(w.DWORD)], w.BOOL),
     ('ReadConsoleOutputCharacterW', [w.HANDLE, w.LPWSTR, w.DWORD, Coord, c.POINTER(w.DWORD)], w.BOOL),
+    ('GetNumberOfConsoleInputEvents', [w.HANDLE, c.POINTER(w.DWORD)], w.BOOL),
     ('SetConsoleCP', [w.UINT], w.BOOL),
 ]:
     fn = getattr(k, name)
@@ -184,5 +189,115 @@ with tempfile.TemporaryDirectory() as tmp:
     # These tests pin two explicit single-byte encodings, not portable UTF-8.
     case(sentinel + '\u00e9\r', sentinel.encode() + b'\xe9', cp=1252)
     case(sentinel + '\u00e9\r', sentinel.encode() + b'\x82', cp=437)
+
+    def wait_marker(child, expected):
+        # Bound the handshake even when a live child fails to flush its prompt.
+        received = []
+        reader = threading.Thread(target=lambda: received.append(child.stderr.read(len(expected))),
+                                  daemon=True)
+        reader.start()
+        reader.join(5)
+        require(received == [expected])
+
+    def pending_events():
+        count = w.DWORD()
+        require(k.GetNumberOfConsoleInputEvents(h, c.byref(count)))
+        return count.value
+
+    def confirm(first, second, error=None, cp=1252, expected=None, preserve=False,
+                unsupported=False, vt=False, broken=False):
+        global case_number
+        case_number += 1
+
+        def stage(name):
+            print('console-stage', case_number, name, file=sys.stderr, flush=True)
+
+        stage('confirmation')
+        dest = root / 'confirmed'
+        if dest.exists():
+            dest.unlink()
+        if preserve:
+            dest.write_bytes(b'unchanged')
+        before = set(root.iterdir())
+        require(k.SetConsoleCP(cp))
+        require(k.FlushConsoleInputBuffer(h))
+        require(k.SetConsoleMode(h, ((mode() | 7) & ~0x200) | (0x200 if vt else 0)))
+        saved = mode()
+        if unsupported:
+            inject('queued')
+            queued = pending_events()
+            require(queued > 0)
+        child = subprocess.Popen([cli, 'seal-file-password', '--password-prompt',
+                                  '--confirm-password', '--in', str(plain), '--out', str(dest)],
+                                 stdin=console, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            if not unsupported:
+                wait_marker(child, b'Password: ')
+                require(mode() == (saved & ~7))
+                stage('first')
+                if broken:
+                    child.stderr.close()
+                    child.stderr = None
+                inject(first)
+                if second is not None:
+                    wait_marker(child, b'\r\nConfirm password: ')
+                    require(mode() == (saved & ~7))
+                    stage('second')
+                    inject(second)
+            stdout, stderr = child.communicate(timeout=20)
+            stderr = stderr or b''
+            if unsupported:
+                require(stderr.strip() == b'password confirmation requires a supported terminal')
+                require(pending_events() == queued)
+            stage('confirmed')
+            require(child.returncode == (1 if error else 0))
+            require(not stdout and sentinel.encode() not in stderr)
+            require(mode() == saved)
+            no_screen_secret(sentinel)
+            if error:
+                require((broken or error in stderr) and set(root.iterdir()) == before)
+                require(plain.read_bytes() == b'console regression payload')
+                if preserve:
+                    require(dest.read_bytes() == b'unchanged')
+            else:
+                require(set(root.iterdir()) == before | {dest})
+                password.write_bytes(sentinel.encode() if expected is None else expected)
+                subprocess.run([cli, 'verify-file-password', '--in', str(dest),
+                                '--password-file', str(password)], check=True, timeout=20,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                restored = root / 'confirmed-restored'
+                subprocess.run([cli, 'open-file-password', '--in', str(dest), '--out',
+                                str(restored), '--password-file', str(password)],
+                               check=True, timeout=20, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                require(restored.read_bytes() == plain.read_bytes())
+                restored.unlink()
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait(timeout=5)
+            require(k.SetConsoleMode(h, saved))
+
+    confirm(sentinel + '\rwrong\r', sentinel + '\r')
+    confirm(sentinel + '\r' + sentinel + '\r', 'wrong\r', b'do not match', cp=437)
+    confirm(sentinel + '\r', '\r', b'must not be empty')
+    confirm(sentinel + '\r', '\x03', b'cancelled')
+    confirm(sentinel + '\r', 'x' * 4097, b'too long')
+
+    confirm(None, None, b'supported terminal', cp=850, unsupported=True, preserve=True)
+    confirm(None, None, b'supported terminal', vt=True, unsupported=True)
+    confirm('\x03', None, b'cancelled')
+    confirm(sentinel + '\r', 'wrong\r', b'do not match', preserve=True)
+    confirm(sentinel + '\r', None, b'broken pipe', broken=True, preserve=True)
+    confirm(boundary + '\r', boundary + '\r', expected=boundary.encode())
+    confirm(sentinel + '\u00e9\r', sentinel + '\u00e9\r', cp=437, expected=sentinel.encode() + b'\x82')
+    confirm('\ud55c\r', None, b'cannot be represented', cp=1252)
+
+    # Use independently encoded password files to verify and open each packet.
+    korean = sentinel + '-\ud55c\uae00'
+    for page, codec in [(949, 'cp949'), (65001, 'utf-8')]:
+        confirm(korean + '\ub098\b\r', korean + '\r', cp=page, expected=korean.encode(codec))
+        confirm(korean + '\r', korean[:-1] + '\uae38\r', b'do not match', cp=page)
+        confirm(sentinel + '\r', 'x' * 4095 + '\ud55c', b'too long', cp=page)
+        print('console-stage', case_number, codec, file=sys.stderr, flush=True)
 console.close()
 require(k.FreeConsole())

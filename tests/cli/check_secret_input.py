@@ -41,6 +41,25 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert result.stderr == expected
                 assert not output.exists()
 
+    confirm = '--confirm-password'
+    interactive = '--password-prompt'
+    for command, source in (
+        ('seal', [interactive, confirm]),
+        ('seal', ['--password-file', str(root / 'missing')]),
+        ('seal', ['--password-fd', '0']),
+        ('open', [interactive]), ('verify', [interactive]),
+    ):
+        args = [command + '-file-password', '--in', str(plain), confirm] + source
+        if command != 'verify':
+            args += ['--out', str(output)]
+        result = run(args, input=b'')
+        assert result.stderr.startswith(b'invalid --confirm-password')
+        assert not output.exists()
+    for src in ('-', str(plain)):
+        result = run(['seal-file-password', '--in', src, '--out', str(output),
+                      interactive, confirm], input=b'secret-sentinel')
+        assert b'Password: ' not in result.stderr and not output.exists()
+
     password = root / 'password'
     password.write_bytes(b' secret-sentinel\x00\xff\r\n')
     packet = root / 'packet'
@@ -132,6 +151,12 @@ with tempfile.TemporaryDirectory() as tmp:
             os.close(reader)
             if writer >= 0:
                 os.close(writer)
+        # A rejected confirmation must not consume a descriptor.
+        with password.open('rb') as f:
+            result = run(['seal-file-password', '--in', str(plain), '--out', str(output),
+                          '--password-fd', str(f.fileno()), confirm], pass_fds=(f.fileno(),))
+            assert f.tell() == 0 and not output.exists()
+            assert result.stderr.startswith(b'invalid --confirm-password')
         # An open writer would make a premature descriptor read hang.
         reader, writer = os.pipe()
         try:
@@ -190,4 +215,101 @@ with tempfile.TemporaryDirectory() as tmp:
         for control in (b'\x03', b'\x04', b'\x1a'):
             prompt(b'secret-sentinel' + control, False, error=b'password input cancelled')
         prompt(b'x' * 4097 + b'\n', False, error=b'password input too long')
+        if sys.platform.startswith('linux'):
+            # A real PTY in a noncanonical profile must be rejected without
+            # touching the queued bytes, terminal state, input or destination.
+            master, slave = pty.openpty()
+            try:
+                saved = termios.tcgetattr(slave)
+                saved[3] &= ~(termios.ICANON | termios.ECHO)
+                termios.tcsetattr(slave, termios.TCSANOW, saved)
+                saved = termios.tcgetattr(slave)
+                output.write_bytes(b'preserve')
+                before = set(root.iterdir())
+                queued = b'queued-sentinel'
+                assert os.write(master, queued) == len(queued)
+                result = run(['seal-file-password', '--in', str(plain), '--out', str(output),
+                              interactive, confirm], stdin=slave)
+                assert result.stderr == b'password confirmation requires a supported terminal\n'
+                assert saved == termios.tcgetattr(slave)
+                assert select.select([slave], [], [], 1)[0] and os.read(slave, 100) == queued
+                assert set(root.iterdir()) == before and output.read_bytes() == b'preserve'
+                assert plain.read_bytes() == b'payload\x00\xff'
+                output.unlink()
+            finally:
+                os.close(master)
+                os.close(slave)
+
+            def confirmation(first, second, error=None, target=None, broken=False):
+                global checks
+                dest = root / 'confirmed'
+                if dest.exists():
+                    dest.unlink()
+                args = ['seal-file-password', '--in', str(plain), '--out',
+                        str(dest) if target is None else str(target), confirm, interactive]
+                inventory = set(root.iterdir())
+                master, slave = pty.openpty()
+                saved = termios.tcgetattr(slave)
+                child = subprocess.Popen([cli] + args, stdin=slave, stdout=subprocess.PIPE,
+                                         stderr=subprocess.PIPE, bufsize=0)
+
+                def marker(expected):
+                    deadline = time.monotonic() + 5
+                    while expected:
+                        assert select.select([child.stderr], [], [], max(0, deadline - time.monotonic()))[0]
+                        part = child.stderr.read(len(expected))
+                        assert part and expected.startswith(part)
+                        expected = expected[len(part):]
+                    assert not termios.tcgetattr(slave)[3] & termios.ECHO
+
+                try:
+                    marker(b'Password: ')
+                    if broken:
+                        child.stderr.close()
+                    assert os.write(master, first) == len(first)
+                    if second is not None:
+                        marker(b'\nConfirm password: ')
+                        assert os.write(master, second) == len(second)
+                    stdout, stderr = child.communicate(timeout=15)
+                    assert child.returncode == (0 if error is None else 1)
+                    assert not stdout and b'secret-sentinel' not in (stderr or b'')
+                    if error and not broken:
+                        assert error in stderr
+                    assert termios.tcgetattr(slave) == saved
+                    assert not select.select([master], [], [], .03)[0]
+                    assert set(root.iterdir()) == inventory | ({dest} if error is None else set())
+                    checks += 1
+                    if error is None:
+                        password.write_bytes(first.split(b'\r')[0].split(b'\n')[0])
+                        run(['verify-file-password', '--in', str(dest),
+                             '--password-file', str(password)], ok=True)
+                        restored = root / 'confirmed-restored'
+                        run(['open-file-password', '--in', str(dest), '--out', str(restored),
+                             '--password-file', str(password)], ok=True)
+                        assert restored.read_bytes() == plain.read_bytes()
+                        restored.unlink()
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+                        child.wait()
+                    os.close(master)
+                    os.close(slave)
+
+            value = b'secret-sentinel'
+            korean = '\ud55c\uae00'.encode('utf-8')
+            confirmation(korean + b'\n', korean + b'\n')
+            confirmation(value + b'\r\nwrong\n', value + b'\n')
+            confirmation(value + b'\n' + value + b'\n', b'different\n', b'do not match')
+            confirmation(b'x' * 4096 + b'\n', b'x' * 4096 + b'\r')
+            confirmation(b'\x03', None, b'cancelled')
+            confirmation(b'x' * 4097, None, b'too long')
+            confirmation(b'\n', None, b'must not be empty')
+            confirmation(value + b'\n', b'\n', b'must not be empty')
+            confirmation(value + b'\n', b'\x03', b'cancelled')
+            confirmation(value + b'\n', b'x' * 4097, b'too long')
+            confirmation(value + b'\n', value.upper() + b'\n', b'do not match', '-')
+            confirmation(value + b'\n', None, b'broken pipe', broken=True)
+            output.write_bytes(b'unchanged')
+            confirmation(value + b'\n', b'wrong\n', b'do not match', output)
+            assert output.read_bytes() == b'unchanged'
 print(f'{checks} CLI invocations passed')

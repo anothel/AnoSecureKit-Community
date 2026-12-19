@@ -18,6 +18,7 @@
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <streambuf>
@@ -39,6 +40,12 @@
 #include <signal.h>
 #include <termios.h>
 #include <unistd.h>
+#ifdef __linux__
+#include <linux/magic.h>
+#include <linux/tty.h>
+#include <sys/ioctl.h>
+#include <sys/vfs.h>
+#endif
 #endif
 
 namespace
@@ -88,7 +95,7 @@ void print_help()
 	             "[--aad-text <text>|--aad-hex <hex>]\n"
 	          << "  anosecurekit verify-file --in <path|-> --key-file <path> "
 	             "[--aad-text <text>|--aad-hex <hex>]\n"
-	          << "  anosecurekit seal-file-password --in <path|-> --out <path|-> (--password-file <path>|--password-fd <n>|--password-prompt) "
+	          << "  anosecurekit seal-file-password --in <path|-> --out <path|-> (--password-file <path>|--password-fd <n>|--password-prompt [--confirm-password]) "
 	             "[--aad-text <text>|--aad-hex <hex>]\n"
 	          << "  anosecurekit open-file-password --in <path|-> --out <path|-> (--password-file <path>|--password-fd <n>|--password-prompt) "
 	             "[--aad-text <text>|--aad-hex <hex>] [--verified-stdout]\n"
@@ -198,7 +205,7 @@ std::string_view password_file_command_usage(std::string_view command)
 {
 	if (command == "seal-file-password")
 	{
-		return "Usage:\n  anosecurekit seal-file-password --in <path|-> --out <path|-> (--password-file <path>|--password-fd <n>|--password-prompt) "
+		return "Usage:\n  anosecurekit seal-file-password --in <path|-> --out <path|-> (--password-file <path>|--password-fd <n>|--password-prompt [--confirm-password]) "
 		       "[--aad-text <text>|--aad-hex <hex>]";
 	}
 	if (command == "open-file-password")
@@ -513,22 +520,83 @@ struct file_command_options
 	bool verified_stdout = false;
 };
 
+#ifdef __linux__
+class ignore_broken_pipe
+{
+public:
+	explicit ignore_broken_pipe(const char *error)
+	{
+		struct sigaction action{};
+		action.sa_handler = SIG_IGN;
+		if (::sigemptyset(&action.sa_mask) == -1 || ::sigaction(SIGPIPE, &action, &previous_) == -1)
+		{
+			throw std::runtime_error(error);
+		}
+	}
+
+	~ignore_broken_pipe()
+	{
+		(void)::sigaction(SIGPIPE, &previous_, nullptr);
+	}
+
+private:
+	struct sigaction previous_{};
+};
+
+#endif
+
+// Only confirmation uses the qualified two-stage input profiles. Check
+// before changing the terminal, flushing its input or prompting the user.
+#ifdef _WIN32
+bool confirmation_supported(HANDLE input, DWORD mode, UINT page)
+{
+	constexpr DWORD ordinary = ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT;
+	DWORD events = 0;
+	return (mode & ordinary) == ordinary && !(mode & ENABLE_VIRTUAL_TERMINAL_INPUT) &&
+	       (page == 437 || page == 949 || page == 1252 || page == CP_UTF8) &&
+	       GetFileType(input) == FILE_TYPE_CHAR && GetNumberOfConsoleInputEvents(input, &events);
+}
+#elif defined(__linux__)
+bool confirmation_supported(const termios &mode)
+{
+	struct statfs fs{};
+	int discipline = -1;
+	const int flags = fcntl(STDIN_FILENO, F_GETFL);
+	return (mode.c_lflag & ICANON) && flags >= 0 && !(flags & O_NONBLOCK) &&
+	       fstatfs(STDIN_FILENO, &fs) == 0 && fs.f_type == DEVPTS_SUPER_MAGIC &&
+	       ioctl(STDIN_FILENO, TIOCGETD, &discipline) == 0 && discipline == N_TTY;
+}
+#else
+bool confirmation_supported(const termios &)
+{
+	return false;
+}
+#endif
+
 // Restore terminal modes on every normal return and exception, including cancellation.
 // External termination (SIGKILL, console closure) cannot be recovered here.
 class password_terminal
 {
 public:
-	password_terminal()
+	explicit password_terminal(bool confirm) : confirm_(confirm)
 	{
 #ifdef _WIN32
 		handle_ = GetStdHandle(STD_INPUT_HANDLE);
 		if (!GetConsoleMode(handle_, &saved_))
 			throw std::runtime_error("password prompt requires a terminal");
+		if (confirm_)
+		{
+			page_ = GetConsoleCP();
+			if (!confirmation_supported(handle_, saved_, page_))
+				throw std::runtime_error("password confirmation requires a supported terminal");
+		}
 		if (!SetConsoleMode(handle_, saved_ & ~(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT)))
 			throw std::runtime_error("password terminal setup failed");
 #else
 		if (!isatty(STDIN_FILENO) || tcgetattr(STDIN_FILENO, &saved_) != 0)
 			throw std::runtime_error("password prompt requires a terminal");
+		if (confirm_ && !confirmation_supported(saved_))
+			throw std::runtime_error("password confirmation requires a supported terminal");
 		auto mode = saved_;
 		mode.c_lflag &= static_cast<tcflag_t>(~(ECHO | ECHONL | ICANON | ISIG));
 		mode.c_iflag &= static_cast<tcflag_t>(~(ICRNL | INLCR | IGNCR | ISTRIP | IXON | IXOFF | PARMRK));
@@ -544,67 +612,176 @@ public:
 	{
 		restore();
 	}
-	bool restore()
+	bool discard_input() const noexcept
+	{
+#ifdef _WIN32
+		return FlushConsoleInputBuffer(handle_) != 0;
+#else
+		return tcflush(STDIN_FILENO, TCIFLUSH) == 0;
+#endif
+	}
+	bool restore() noexcept
 	{
 		if (restored_)
 			return true;
+		// Even when queue cleanup fails we must still attempt mode restoration.
+		const bool cleared = !confirm_ || discard_input();
 #ifdef _WIN32
 		restored_ = SetConsoleMode(handle_, saved_) != 0;
 #else
 		restored_ = tcsetattr(STDIN_FILENO, TCSAFLUSH, &saved_) == 0;
 #endif
-		return restored_;
+		return restored_ && cleared;
 	}
-	void read_byte(std::byte &value)
+	// Legacy single entry keeps its byte reader. For confirmation, consume a
+	// complete Unicode scalar and reject lossy code-page conversions.
+	std::size_t read_input(std::span<std::byte, 4> bytes)
 	{
+		auto &value = bytes.front();
 #ifdef _WIN32
 		DWORD count = 0;
-		if (!ReadConsoleA(handle_, &value, 1, &count, nullptr) || count != 1)
+		if (!confirm_)
+		{
+			if (!ReadConsoleA(handle_, &value, 1, &count, nullptr) || count != 1)
+				throw std::runtime_error("password input failed");
+			return 1;
+		}
+		struct sensitive_text
+		{
+			wchar_t input[2]{};
+			wchar_t decoded[2]{};
+			~sensitive_text()
+			{
+				wipe_secret(std::as_writable_bytes(std::span(input)));
+				wipe_secret(std::as_writable_bytes(std::span(decoded)));
+			}
+		} text;
+		if (!ReadConsoleW(handle_, text.input, 1, &count, nullptr) || count != 1)
 			throw std::runtime_error("password input failed");
+		const int units = IS_HIGH_SURROGATE(text.input[0]) ? 2 : 1;
+		if (units == 2 && (!ReadConsoleW(handle_, text.input + 1, 1, &count, nullptr) || count != 1 ||
+		                      !IS_LOW_SURROGATE(text.input[1])))
+			throw std::runtime_error("password input failed");
+		if (IS_LOW_SURROGATE(text.input[0]) || GetConsoleCP() != page_)
+			throw std::runtime_error("password input failed");
+		const bool utf8 = page_ == CP_UTF8;
+		BOOL substituted = FALSE;
+		auto *encoded = reinterpret_cast<char *>(bytes.data());
+		const int size = WideCharToMultiByte(page_, utf8 ? WC_ERR_INVALID_CHARS : WC_NO_BEST_FIT_CHARS,
+		    text.input, units, encoded, static_cast<int>(bytes.size()), nullptr, utf8 ? nullptr : &substituted);
+		if (size <= 0 || substituted ||
+		    MultiByteToWideChar(page_, MB_ERR_INVALID_CHARS, encoded, size, text.decoded, 2) != units ||
+		    !std::equal(text.input, text.input + units, text.decoded))
+			throw std::runtime_error("password cannot be represented in the console code page");
+		return static_cast<std::size_t>(size);
 #else
 		if (::read(STDIN_FILENO, &value, 1) != 1)
 			throw std::runtime_error("password input failed");
+		return 1;
 #endif
 	}
 
 private:
+	const bool confirm_;
 	bool restored_ = false;
 #ifdef _WIN32
 	HANDLE handle_;
 	DWORD saved_ = 0;
+	UINT page_ = 0;
 #else
 	termios saved_{};
 #endif
 };
 
-secret_buffer<> password_from_prompt()
+secret_buffer<> read_password_entry(password_terminal &terminal)
 {
-	password_terminal terminal;
-	std::cerr << "Password: " << std::flush;
 	constexpr std::size_t prompt_limit = 4096;
 	secret_buffer<> password;
 	password.reserve(prompt_limit);
+	// A backspace removes a whole encoded character on the wide input path.
+	secret_buffer<> widths;
+	widths.reserve(prompt_limit);
 	for (;;)
 	{
-		secret_array<1> input;
+		secret_array<4> input;
 		auto &value = input.bytes().front();
-		terminal.read_byte(value);
+		const auto size = terminal.read_input(input.bytes());
 		if (value == std::byte{3} || value == std::byte{4} || value == std::byte{26})
 			throw std::runtime_error("password input cancelled");
 		if (value == std::byte{'\r'} || value == std::byte{'\n'})
 			break;
 		if (value == std::byte{8} || value == std::byte{127})
 		{
-			password.pop_back();
+			if (!widths.empty())
+			{
+				const auto width = std::to_integer<unsigned>(widths.bytes().back());
+				widths.pop_back();
+				for (unsigned i = 0; i < width; ++i)
+					password.pop_back();
+			}
 			continue;
 		}
-		if (password.size() == prompt_limit)
+		if (size > prompt_limit - password.size())
 			throw std::runtime_error("password input too long");
-		password.push_back(value);
+		password.append(std::span(input.bytes()).first(size));
+		widths.push_back(static_cast<std::byte>(size));
+	}
+	return password;
+}
+
+// On Windows check the native write, including a short write or a closed
+// stderr pipe. Never read another credential after a failed prompt.
+void write_confirmation_prompt(std::string_view text)
+{
+#ifdef _WIN32
+	DWORD written = 0;
+	if (!WriteFile(GetStdHandle(STD_ERROR_HANDLE), text.data(), static_cast<DWORD>(text.size()), &written, nullptr) ||
+	    written != text.size())
+		throw std::runtime_error("password prompt failed");
+#else
+	if (!(std::cerr << text << std::flush))
+		throw std::runtime_error("password prompt failed");
+#endif
+}
+
+#ifdef _WIN32
+constexpr char prompt_newline[] = "\r\n";
+#else
+constexpr char prompt_newline[] = "\n";
+#endif
+
+secret_buffer<> password_from_prompt(bool confirm)
+{
+#ifdef __linux__
+	// A closed prompt pipe must unwind the terminal owner instead of killing the CLI.
+	std::optional<ignore_broken_pipe> guard;
+	if (confirm)
+		guard.emplace("password prompt setup failed");
+#endif
+	password_terminal terminal(confirm);
+	if (confirm)
+		write_confirmation_prompt("Password: ");
+	else
+		std::cerr << "Password: " << std::flush;
+	auto password = read_password_entry(terminal);
+	if (confirm && !password.empty())
+	{
+		if (!terminal.discard_input())
+			throw std::runtime_error("password input reset failed");
+		write_confirmation_prompt(prompt_newline);
+		write_confirmation_prompt("Confirm password: ");
+		const auto repeated = read_password_entry(terminal);
+		if (repeated.empty())
+			throw std::runtime_error("password must not be empty");
+		if (!anosecurekit::constant_time_equal(password.bytes(), repeated.bytes()))
+			throw std::runtime_error("passwords do not match");
 	}
 	if (!terminal.restore())
 		throw std::runtime_error("password terminal restore failed");
-	std::cerr << '\n';
+	if (confirm)
+		write_confirmation_prompt(prompt_newline);
+	else
+		std::cerr << '\n';
 	if (password.empty())
 		throw std::runtime_error("password must not be empty");
 	return password;
@@ -817,6 +994,7 @@ password_file_command_options parse_password_file_command_options(int argc, char
 	}
 
 	password_file_command_options options;
+	bool confirm = false;
 	std::string_view source;
 	std::string_view source_value;
 	for (int index = 2; index < argc; ++index)
@@ -825,6 +1003,13 @@ password_file_command_options parse_password_file_command_options(int argc, char
 		if (option == "--verified-stdout")
 		{
 			parse_verified_stdout(options.verified_stdout, command == "open-file-password");
+			continue;
+		}
+		if (option == "--confirm-password")
+		{
+			if (confirm)
+				throw std::runtime_error("invalid --confirm-password combination");
+			confirm = true;
 			continue;
 		}
 		if (option == "--password-prompt")
@@ -890,11 +1075,17 @@ password_file_command_options parse_password_file_command_options(int argc, char
 		throw std::runtime_error(std::string(password_file_command_usage(argv[1])));
 	}
 
+	if (confirm)
+	{
+		if (command != "seal-file-password" || source != "--password-prompt" || options.input_is_stdin)
+			throw std::runtime_error("invalid --confirm-password combination");
+	}
+
 	if (source == "--password-prompt")
 	{
 		if (options.input_is_stdin)
 			throw std::runtime_error("conflicting stdin sources");
-		options.password = password_from_prompt();
+		options.password = password_from_prompt(confirm);
 	}
 	else if (source == "--password-fd")
 		options.password = password_from_descriptor(source_value, options.input_is_stdin);
@@ -1255,31 +1446,9 @@ void write_new_output_file(const std::filesystem::path &path, Writer writer)
 }
 
 #if defined(__linux__) && defined(O_TMPFILE)
-class ignore_broken_pipe
-{
-public:
-	ignore_broken_pipe()
-	{
-		struct sigaction action{};
-		action.sa_handler = SIG_IGN;
-		if (::sigemptyset(&action.sa_mask) == -1 || ::sigaction(SIGPIPE, &action, &previous_) == -1)
-		{
-			throw std::runtime_error("failed to configure verified stdout");
-		}
-	}
-
-	~ignore_broken_pipe()
-	{
-		(void)::sigaction(SIGPIPE, &previous_, nullptr);
-	}
-
-private:
-	struct sigaction previous_{};
-};
-
 void copy_staged_plaintext_to_stdout(int descriptor)
 {
-	const ignore_broken_pipe ignore_signal;
+	const ignore_broken_pipe ignore_signal("failed to configure verified stdout");
 	std::array<char, 64 * 1024> buffer;
 	for (;;)
 	{
