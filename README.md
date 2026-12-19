@@ -36,19 +36,25 @@ cmake --install build --config Release --prefix "$PWD/stage"
 ./stage/bin/anosecurekit --version
 ```
 
-On Windows, install OpenSSL with vcpkg and configure from PowerShell before
-running the build and install steps above. Use `.\stage\bin\anosecurekit.exe`
-and make the OpenSSL DLL directory available on `PATH`.
+On Windows, start PowerShell in the repository root. Set `VCPKG_ROOT` to your
+actual vcpkg installation directory (the one containing `vcpkg.exe`). Use a
+fresh build directory and install OpenSSL for the same x64 triplet.
 
 ```powershell
+& "$env:VCPKG_ROOT/vcpkg.exe" install openssl:x64-windows
 cmake -S . -B build -DANOSECUREKIT_BUILD_TESTS=OFF -DVCPKG_TARGET_TRIPLET=x64-windows -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
+cmake --build build --config Release
+cmake --install build --config Release --prefix "$PWD/stage"
+$env:PATH = "$env:VCPKG_ROOT/installed/x64-windows/bin;$env:PATH"
+.\stage\bin\anosecurekit.exe --version
 ```
 
 ### Protect and restore a file
 
-Use a test file named `plain.bin` and two unused output paths. Run each command
-in a terminal and continue only if it succeeds. Enter the same password at each
-prompt. Wait for the confirmation prompt before entering it a second time.
+Use a test file named `plain.bin`, two unused output paths and a
+[supported terminal](docs/CLI.md#password-input-sources). For this first
+run, choose a disposable ASCII password. Wait for each prompt before typing
+the same password and continue only if the command succeeds.
 
 ```sh
 ./stage/bin/anosecurekit seal-file-password --in plain.bin --out sealed.skp --password-prompt --confirm-password
