@@ -18,6 +18,7 @@
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <streambuf>
@@ -88,7 +89,7 @@ void print_help()
 	             "[--aad-text <text>|--aad-hex <hex>]\n"
 	          << "  anosecurekit verify-file --in <path|-> --key-file <path> "
 	             "[--aad-text <text>|--aad-hex <hex>]\n"
-	          << "  anosecurekit seal-file-password --in <path|-> --out <path|-> (--password-file <path>|--password-fd <n>|--password-prompt) "
+	          << "  anosecurekit seal-file-password --in <path|-> --out <path|-> (--password-file <path>|--password-fd <n>|--password-prompt [--confirm-password]) "
 	             "[--aad-text <text>|--aad-hex <hex>]\n"
 	          << "  anosecurekit open-file-password --in <path|-> --out <path|-> (--password-file <path>|--password-fd <n>|--password-prompt) "
 	             "[--aad-text <text>|--aad-hex <hex>] [--verified-stdout]\n"
@@ -198,7 +199,7 @@ std::string_view password_file_command_usage(std::string_view command)
 {
 	if (command == "seal-file-password")
 	{
-		return "Usage:\n  anosecurekit seal-file-password --in <path|-> --out <path|-> (--password-file <path>|--password-fd <n>|--password-prompt) "
+		return "Usage:\n  anosecurekit seal-file-password --in <path|-> --out <path|-> (--password-file <path>|--password-fd <n>|--password-prompt [--confirm-password]) "
 		       "[--aad-text <text>|--aad-hex <hex>]";
 	}
 	if (command == "open-file-password")
@@ -513,12 +514,54 @@ struct file_command_options
 	bool verified_stdout = false;
 };
 
+#ifdef __linux__
+class ignore_broken_pipe
+{
+public:
+	explicit ignore_broken_pipe(const char *error)
+	{
+		struct sigaction action{};
+		action.sa_handler = SIG_IGN;
+		if (::sigemptyset(&action.sa_mask) == -1 || ::sigaction(SIGPIPE, &action, &previous_) == -1)
+		{
+			throw std::runtime_error(error);
+		}
+	}
+
+	~ignore_broken_pipe()
+	{
+		(void)::sigaction(SIGPIPE, &previous_, nullptr);
+	}
+
+private:
+	struct sigaction previous_{};
+};
+
+#endif
+
+// Confirmation requires a native queue that we can flush between entries.
+// Reject an unavailable profile before reading any credential.
+bool confirmation_terminal_available()
+{
+#ifdef _WIN32
+	const HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+	DWORD mode = 0, events = 0;
+	return GetFileType(input) == FILE_TYPE_CHAR && GetConsoleMode(input, &mode) &&
+	       GetNumberOfConsoleInputEvents(input, &events) && GetConsoleCP() != 0;
+#elif defined(__linux__)
+	termios mode{};
+	return isatty(STDIN_FILENO) && tcgetattr(STDIN_FILENO, &mode) == 0;
+#else
+	return false;
+#endif
+}
+
 // Restore terminal modes on every normal return and exception, including cancellation.
 // External termination (SIGKILL, console closure) cannot be recovered here.
 class password_terminal
 {
 public:
-	password_terminal()
+	explicit password_terminal(bool confirm) : confirm_(confirm)
 	{
 #ifdef _WIN32
 		handle_ = GetStdHandle(STD_INPUT_HANDLE);
@@ -544,16 +587,26 @@ public:
 	{
 		restore();
 	}
-	bool restore()
+	bool discard_input() const noexcept
+	{
+#ifdef _WIN32
+		return FlushConsoleInputBuffer(handle_) != 0;
+#else
+		return tcflush(STDIN_FILENO, TCIFLUSH) == 0;
+#endif
+	}
+	bool restore() noexcept
 	{
 		if (restored_)
 			return true;
+		// Even when queue cleanup fails we must still attempt mode restoration.
+		const bool cleared = !confirm_ || discard_input();
 #ifdef _WIN32
 		restored_ = SetConsoleMode(handle_, saved_) != 0;
 #else
 		restored_ = tcsetattr(STDIN_FILENO, TCSAFLUSH, &saved_) == 0;
 #endif
-		return restored_;
+		return restored_ && cleared;
 	}
 	void read_byte(std::byte &value)
 	{
@@ -568,6 +621,7 @@ public:
 	}
 
 private:
+	const bool confirm_;
 	bool restored_ = false;
 #ifdef _WIN32
 	HANDLE handle_;
@@ -577,10 +631,8 @@ private:
 #endif
 };
 
-secret_buffer<> password_from_prompt()
+secret_buffer<> read_password_entry(password_terminal &terminal)
 {
-	password_terminal terminal;
-	std::cerr << "Password: " << std::flush;
 	constexpr std::size_t prompt_limit = 4096;
 	secret_buffer<> password;
 	password.reserve(prompt_limit);
@@ -602,9 +654,39 @@ secret_buffer<> password_from_prompt()
 			throw std::runtime_error("password input too long");
 		password.push_back(value);
 	}
+	return password;
+}
+
+secret_buffer<> password_from_prompt(bool confirm)
+{
+#ifdef __linux__
+	// A closed prompt pipe must unwind the terminal owner instead of killing the CLI.
+	std::optional<ignore_broken_pipe> guard;
+	if (confirm)
+		guard.emplace("password prompt setup failed");
+#endif
+	password_terminal terminal(confirm);
+	std::cerr << "Password: " << std::flush;
+	if (confirm && !std::cerr)
+		throw std::runtime_error("password prompt failed");
+	auto password = read_password_entry(terminal);
+	if (confirm && !password.empty())
+	{
+		if (!terminal.discard_input())
+			throw std::runtime_error("password input reset failed");
+		if (!(std::cerr << "\nConfirm password: " << std::flush))
+			throw std::runtime_error("password prompt failed");
+		const auto repeated = read_password_entry(terminal);
+		if (repeated.empty())
+			throw std::runtime_error("password must not be empty");
+		if (!anosecurekit::constant_time_equal(password.bytes(), repeated.bytes()))
+			throw std::runtime_error("passwords do not match");
+	}
 	if (!terminal.restore())
 		throw std::runtime_error("password terminal restore failed");
 	std::cerr << '\n';
+	if (confirm && !std::cerr)
+		throw std::runtime_error("password prompt failed");
 	if (password.empty())
 		throw std::runtime_error("password must not be empty");
 	return password;
@@ -817,6 +899,7 @@ password_file_command_options parse_password_file_command_options(int argc, char
 	}
 
 	password_file_command_options options;
+	bool confirm = false;
 	std::string_view source;
 	std::string_view source_value;
 	for (int index = 2; index < argc; ++index)
@@ -825,6 +908,13 @@ password_file_command_options parse_password_file_command_options(int argc, char
 		if (option == "--verified-stdout")
 		{
 			parse_verified_stdout(options.verified_stdout, command == "open-file-password");
+			continue;
+		}
+		if (option == "--confirm-password")
+		{
+			if (confirm)
+				throw std::runtime_error("invalid --confirm-password combination");
+			confirm = true;
 			continue;
 		}
 		if (option == "--password-prompt")
@@ -890,11 +980,19 @@ password_file_command_options parse_password_file_command_options(int argc, char
 		throw std::runtime_error(std::string(password_file_command_usage(argv[1])));
 	}
 
+	if (confirm)
+	{
+		if (command != "seal-file-password" || source != "--password-prompt" || options.input_is_stdin)
+			throw std::runtime_error("invalid --confirm-password combination");
+		if (!confirmation_terminal_available())
+			throw std::runtime_error("password confirmation requires a supported terminal");
+	}
+
 	if (source == "--password-prompt")
 	{
 		if (options.input_is_stdin)
 			throw std::runtime_error("conflicting stdin sources");
-		options.password = password_from_prompt();
+		options.password = password_from_prompt(confirm);
 	}
 	else if (source == "--password-fd")
 		options.password = password_from_descriptor(source_value, options.input_is_stdin);
@@ -1255,31 +1353,9 @@ void write_new_output_file(const std::filesystem::path &path, Writer writer)
 }
 
 #if defined(__linux__) && defined(O_TMPFILE)
-class ignore_broken_pipe
-{
-public:
-	ignore_broken_pipe()
-	{
-		struct sigaction action{};
-		action.sa_handler = SIG_IGN;
-		if (::sigemptyset(&action.sa_mask) == -1 || ::sigaction(SIGPIPE, &action, &previous_) == -1)
-		{
-			throw std::runtime_error("failed to configure verified stdout");
-		}
-	}
-
-	~ignore_broken_pipe()
-	{
-		(void)::sigaction(SIGPIPE, &previous_, nullptr);
-	}
-
-private:
-	struct sigaction previous_{};
-};
-
 void copy_staged_plaintext_to_stdout(int descriptor)
 {
-	const ignore_broken_pipe ignore_signal;
+	const ignore_broken_pipe ignore_signal("failed to configure verified stdout");
 	std::array<char, 64 * 1024> buffer;
 	for (;;)
 	{

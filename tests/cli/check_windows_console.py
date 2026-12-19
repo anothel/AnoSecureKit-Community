@@ -5,6 +5,7 @@ A detached worker allocates a new console. Unsupported console allocation is a
 failure, not a simulated pass; native CI is expected to provide this facility.
 """
 import os
+import threading
 import pathlib
 import subprocess
 import sys
@@ -184,5 +185,58 @@ with tempfile.TemporaryDirectory() as tmp:
     # These tests pin two explicit single-byte encodings, not portable UTF-8.
     case(sentinel + '\u00e9\r', sentinel.encode() + b'\xe9', cp=1252)
     case(sentinel + '\u00e9\r', sentinel.encode() + b'\x82', cp=437)
+
+    def wait_marker(child, expected):
+        # Bound the handshake even when a live child fails to flush its prompt.
+        received = []
+        reader = threading.Thread(target=lambda: received.append(child.stderr.read(len(expected))),
+                                  daemon=True)
+        reader.start()
+        reader.join(5)
+        require(received == [expected])
+
+    def confirm(first, second, error=None, cp=1252):
+        dest = root / 'confirmed'
+        if dest.exists():
+            dest.unlink()
+        before = set(root.iterdir())
+        require(k.SetConsoleCP(cp))
+        require(k.FlushConsoleInputBuffer(h))
+        require(k.SetConsoleMode(h, (mode() | 7) & ~0x200))
+        saved = mode()
+        child = subprocess.Popen([cli, 'seal-file-password', '--password-prompt',
+                                  '--confirm-password', '--in', str(plain), '--out', str(dest)],
+                                 stdin=console, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            wait_marker(child, b'Password: ')
+            require(mode() == (saved & ~7))
+            inject(first)
+            wait_marker(child, b'\r\nConfirm password: ')
+            require(mode() == (saved & ~7))
+            inject(second)
+            stdout, stderr = child.communicate(timeout=20)
+            require(child.returncode == (1 if error else 0))
+            require(not stdout and sentinel.encode() not in stderr)
+            require(mode() == saved)
+            no_screen_secret(sentinel)
+            if error:
+                require(error in stderr and set(root.iterdir()) == before)
+            else:
+                require(set(root.iterdir()) == before | {dest})
+                password.write_bytes(sentinel.encode())
+                subprocess.run([cli, 'verify-file-password', '--in', str(dest),
+                                '--password-file', str(password)], check=True, timeout=20,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait(timeout=5)
+            require(k.SetConsoleMode(h, saved))
+
+    confirm(sentinel + '\rwrong\r', sentinel + '\r')
+    confirm(sentinel + '\r' + sentinel + '\r', 'wrong\r', b'do not match', cp=437)
+    confirm(sentinel + '\r', '\r', b'must not be empty')
+    confirm(sentinel + '\r', '\x03', b'cancelled')
+    confirm(sentinel + '\r', 'x' * 4097, b'too long')
 console.close()
 require(k.FreeConsole())

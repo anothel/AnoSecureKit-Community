@@ -35,7 +35,7 @@ Usage:
   anosecurekit open-file --in <path|-> --out <path|-> --key-file <path> [--aad-text <text>|--aad-hex <hex>] [--verified-stdout]
   anosecurekit verify-file --in <path|-> --key-hex <64-hex> [--aad-text <text>|--aad-hex <hex>]
   anosecurekit verify-file --in <path|-> --key-file <path> [--aad-text <text>|--aad-hex <hex>]
-  anosecurekit seal-file-password --in <path|-> --out <path|-> (--password-file <path>|--password-fd <n>|--password-prompt) [--aad-text <text>|--aad-hex <hex>]
+  anosecurekit seal-file-password --in <path|-> --out <path|-> (--password-file <path>|--password-fd <n>|--password-prompt [--confirm-password]) [--aad-text <text>|--aad-hex <hex>]
   anosecurekit open-file-password --in <path|-> --out <path|-> (--password-file <path>|--password-fd <n>|--password-prompt) [--aad-text <text>|--aad-hex <hex>] [--verified-stdout]
   anosecurekit verify-file-password --in <path|-> (--password-file <path>|--password-fd <n>|--password-prompt) [--aad-text <text>|--aad-hex <hex>]
   anosecurekit help [command]
@@ -282,7 +282,27 @@ errors. External signals/forced process termination or console loss may prevent
 restoration; terminal recovery is then the caller's responsibility. Input uses
 terminal bytes (the console input code page on Windows); it does not normalize
 Unicode. Use files/descriptors for exact binary passwords or non-ASCII portability.
-There is one entry, without confirmation, including for sealing.
+The default is still one entry, including for sealing.
+
+To catch typing mistakes when sealing a file, use:
+
+```text
+anosecurekit seal-file-password --in plain.bin --out sealed.skp --password-prompt --confirm-password
+```
+
+Wait for `Password: `, enter the password, then wait for `Confirm password: `
+before typing it again. Echo stays disabled across both entries. The CLI
+discards queued input between prompts and on exit from confirmation mode.
+Do not paste two lines at once. Input arriving after a discard may still
+reach the next prompt. Each entry must be nonempty and at most 4096 bytes.
+The CLI compares the resulting bytes exactly, including spaces.
+
+Use this flag once, only for sealing with a Linux terminal or a native
+Windows console. It rejects file and descriptor password sources, redirected
+stdin, and `--in -`. Confirmation never falls back to a single entry.
+A mismatch, cancellation, or confirmation error stops sealing before the CLI
+creates output or writes ciphertext to stdout. Shell redirection can create
+or truncate a file before the CLI starts.
 
 `--password-fd <n>` is POSIX-only; Windows rejects it explicitly because CRT
 file descriptor inheritance is not a portable automation interface there. Use
