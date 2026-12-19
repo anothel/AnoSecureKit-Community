@@ -76,6 +76,20 @@ ciphertext, modified nonces, and modified tags must not be distinguishable
 through detailed public error messages. Malformed or unsupported packet and file
 structure is reported as `invalid_packet`.
 
+## File Access and Caller Permissions
+
+The CLI and SDK open paths with the process's filesystem permissions. The
+caller decides which inputs, keys, and output locations a requester may use.
+Successful authentication of a file establishes its integrity under the
+supplied key. It grants no permission to read the file or receive its contents.
+
+When a service acts for another user, enforce that user's access rights before
+calling AnoSecureKit. Keep destination directories and their parent paths
+under trusted control throughout the operation. Exclusive creation protects
+an existing destination but cannot enforce directory policy. For verified
+stdout, select a trusted staging filesystem and control the process's
+`TMPDIR` independently of request data.
+
 ## File Output Safety
 
 Path-based `open_file` and `open_file_with_password` refuse to overwrite an

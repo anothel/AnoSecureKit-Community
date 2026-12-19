@@ -150,6 +150,12 @@ file. `--key-file` reads the same text format, trimming leading and trailing
 ASCII whitespace before strict validation. `--password-file` reads raw bytes
 exactly, without trimming or normalization; empty password files are rejected.
 
+Run the CLI with your own file permissions. Choose input, key, and password
+files you are authorized to use, and write to a directory you control. Check
+who will receive stdout, including the other end of a pipe. If a script runs
+with additional privileges, do not pass it paths supplied by another user
+without first authorizing each operation for that user.
+
 Every CLI command that writes to a file creates a random temporary file with an
 operating-system exclusive open, writes and flushes that file, and commits it to
 the requested path only after the command succeeds. On POSIX systems the CLI

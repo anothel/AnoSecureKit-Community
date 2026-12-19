@@ -212,6 +212,8 @@ std::string_view password_file_command_usage(std::string_view command)
 
 bool print_command_help(std::string_view command)
 {
+	// When adding a command to run(), add its help topic here. Reuse the parser's
+	// usage text so explicit help and argument errors describe the same syntax.
 	if (command == "version")
 	{
 		std::cout << version_usage() << '\n';
@@ -312,6 +314,7 @@ bool print_command_help(std::string_view command)
 		std::cout << password_file_command_usage(command) << '\n';
 		return true;
 	}
+	// Leave stdout untouched on a miss. The caller reports the unsupported command.
 	return false;
 }
 
@@ -1714,6 +1717,8 @@ namespace anosecurekit::cli
 
 int run(int argc, char **argv)
 {
+	// Both exception handlers pass messages to fail() for stderr and exit status 1.
+	// Keep diagnostics free of user-supplied secrets even when parsing fails.
 	try
 	{
 		if (argc == 1)
@@ -1734,6 +1739,7 @@ int run(int argc, char **argv)
 			return 0;
 		}
 
+		// Handle help before dispatch so a usage query never opens a file or reads a key.
 		if (argc == 3 && is_arg(argv[1], "help"))
 		{
 			if (print_command_help(argv[2]))
@@ -1942,6 +1948,9 @@ int run(int argc, char **argv)
 			return 0;
 		}
 
+		// Use the path API when both endpoints are files. On open, it publishes
+		// the destination only after the entire input authenticates. Ordinary
+		// stdout can receive earlier chunks. Verification discards plaintext.
 		if (argc >= 2 && (is_arg(argv[1], "seal-file") || is_arg(argv[1], "open-file") || is_arg(argv[1], "verify-file")))
 		{
 			const file_command_options options = parse_file_command_options(argc, argv);
@@ -1982,6 +1991,8 @@ int run(int argc, char **argv)
 			return 0;
 		}
 
+		// Password commands follow the same output rules, but require exactly one
+		// password source and derive the file key from the SKP1 header and password.
 		if (argc >= 2 && (is_arg(argv[1], "seal-file-password") || is_arg(argv[1], "open-file-password") ||
 		                     is_arg(argv[1], "verify-file-password")))
 		{
