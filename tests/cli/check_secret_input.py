@@ -151,6 +151,12 @@ with tempfile.TemporaryDirectory() as tmp:
             os.close(reader)
             if writer >= 0:
                 os.close(writer)
+        # A rejected confirmation must not consume a descriptor.
+        with password.open('rb') as f:
+            result = run(['seal-file-password', '--in', str(plain), '--out', str(output),
+                          '--password-fd', str(f.fileno()), confirm], pass_fds=(f.fileno(),))
+            assert f.tell() == 0 and not output.exists()
+            assert result.stderr.startswith(b'invalid --confirm-password')
         # An open writer would make a premature descriptor read hang.
         reader, writer = os.pipe()
         try:
@@ -253,6 +259,11 @@ with tempfile.TemporaryDirectory() as tmp:
                         password.write_bytes(first.split(b'\r')[0].split(b'\n')[0])
                         run(['verify-file-password', '--in', str(dest),
                              '--password-file', str(password)], ok=True)
+                        restored = root / 'confirmed-restored'
+                        run(['open-file-password', '--in', str(dest), '--out', str(restored),
+                             '--password-file', str(password)], ok=True)
+                        assert restored.read_bytes() == plain.read_bytes()
+                        restored.unlink()
                 finally:
                     if child.poll() is None:
                         child.kill()
@@ -264,6 +275,8 @@ with tempfile.TemporaryDirectory() as tmp:
             confirmation(value + b'\r\nwrong\n', value + b'\n')
             confirmation(value + b'\n' + value + b'\n', b'different\n', b'do not match')
             confirmation(b'x' * 4096 + b'\n', b'x' * 4096 + b'\r')
+            confirmation(b'\x03', None, b'cancelled')
+            confirmation(b'x' * 4097, None, b'too long')
             confirmation(b'\n', None, b'must not be empty')
             confirmation(value + b'\n', b'\n', b'must not be empty')
             confirmation(value + b'\n', b'\x03', b'cancelled')

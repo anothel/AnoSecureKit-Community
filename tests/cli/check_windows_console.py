@@ -5,11 +5,11 @@ A detached worker allocates a new console. Unsupported console allocation is a
 failure, not a simulated pass; native CI is expected to provide this facility.
 """
 import os
-import threading
 import pathlib
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 if os.name != 'nt':
@@ -196,6 +196,13 @@ with tempfile.TemporaryDirectory() as tmp:
         require(received == [expected])
 
     def confirm(first, second, error=None, cp=1252):
+        global case_number
+        case_number += 1
+
+        def stage(name):
+            print('console-stage', case_number, name, file=sys.stderr, flush=True)
+
+        stage('confirmation')
         dest = root / 'confirmed'
         if dest.exists():
             dest.unlink()
@@ -210,11 +217,14 @@ with tempfile.TemporaryDirectory() as tmp:
         try:
             wait_marker(child, b'Password: ')
             require(mode() == (saved & ~7))
+            stage('first')
             inject(first)
             wait_marker(child, b'\r\nConfirm password: ')
             require(mode() == (saved & ~7))
+            stage('second')
             inject(second)
             stdout, stderr = child.communicate(timeout=20)
+            stage('confirmed')
             require(child.returncode == (1 if error else 0))
             require(not stdout and sentinel.encode() not in stderr)
             require(mode() == saved)
@@ -227,6 +237,12 @@ with tempfile.TemporaryDirectory() as tmp:
                 subprocess.run([cli, 'verify-file-password', '--in', str(dest),
                                 '--password-file', str(password)], check=True, timeout=20,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                restored = root / 'confirmed-restored'
+                subprocess.run([cli, 'open-file-password', '--in', str(dest), '--out',
+                                str(restored), '--password-file', str(password)],
+                               check=True, timeout=20, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                require(restored.read_bytes() == plain.read_bytes())
+                restored.unlink()
         finally:
             if child.poll() is None:
                 child.kill()
