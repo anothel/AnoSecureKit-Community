@@ -11,6 +11,7 @@
 #include <streambuf>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 
 #include <gtest/gtest.h>
@@ -393,6 +394,86 @@ TEST_P(FileSealInputTest, PreservesCallerEofExceptions)
 INSTANTIATE_TEST_SUITE_P(Formats, FileSealInputTest, testing::Bool(), [](const testing::TestParamInfo<bool> &info) {
 	return info.param ? "SKP1" : "SKF1";
 });
+
+TEST(File, KoreanPathsWithSpacesAndAad)
+{
+	namespace fs = std::filesystem;
+	// UTF-8 literals construct native paths independently of the CLI's narrow argv.
+	// Claim a fresh directory atomically, even when several suites share a workspace.
+	fs::path root;
+	for (unsigned int i = 0; i < 128; ++i)
+	{
+		auto candidate = fs::current_path() / u8"\ubcf4\uad00 \uc790\ub8cc ";
+		candidate += std::to_string(i);
+		std::error_code ec;
+		if (fs::create_directory(candidate, ec))
+		{
+			root = std::move(candidate);
+			break;
+		}
+		ASSERT_TRUE(!ec || ec == std::errc::file_exists) << ec.message();
+	}
+	ASSERT_FALSE(root.empty());
+	struct cleanup
+	{
+		fs::path directory;
+		~cleanup()
+		{
+			std::error_code ignored;
+			fs::remove_all(directory, ignored);
+		}
+	} guard{root};
+
+	const auto plain = root / u8"\uc6d0\ubcf8 01.bin";
+	const auto sibling = root / u8"\uc6d0\ubcf8 02.bin";
+	const auto existing = root / u8"\uae30\uc874 01.bin";
+	const auto payload = bytes_from_text(std::string_view("data\0\xff", 6));
+	const auto sentinel = bytes_from_text("unchanged");
+	const auto aad = bytes_from_text("ASK29-K-01");
+	const auto wrong = bytes_from_text("ASK29-K-02");
+	write_file(plain, payload);
+	write_file(sibling, sentinel);
+	write_file(existing, sentinel);
+
+	for (const bool use_password : {false, true})
+	{
+		SCOPED_TRACE(use_password ? "SKP1" : "SKF1");
+		const auto sealed = root / (use_password ? u8"\ubd09\uc778 01.skp" : u8"\ubd09\uc778 01.skf");
+		const auto restored = root / u8"\ubcf5\uc6d0 01.bin";
+		const auto password = bytes_from_text("synthetic password");
+		const auto key = key_from_seed(0x40);
+		if (use_password)
+		{
+			anosecurekit::seal_file_with_password(plain, sealed, password, aad);
+			anosecurekit::verify_file_with_password(sealed, password, aad);
+			expect_authentication_failed([&] { anosecurekit::verify_file_with_password(sealed, sentinel, aad); });
+		}
+		else
+		{
+			anosecurekit::seal_file(plain, sealed, key, aad);
+			anosecurekit::verify_file(sealed, key, aad);
+			expect_authentication_failed([&] { anosecurekit::verify_file(sealed, key_from_seed(0x41), aad); });
+		}
+		ASSERT_FALSE(fs::exists(restored));
+		const auto open = [&](const fs::path &target, const anosecurekit::bytes &context) {
+			if (use_password)
+				anosecurekit::open_file_with_password(sealed, target, password, context);
+			else
+				anosecurekit::open_file(sealed, target, key, context);
+		};
+		expect_authentication_failed([&] { open(restored, wrong); });
+		EXPECT_FALSE(fs::exists(restored));
+		expect_error([&] { open(existing, aad); }, anosecurekit::error_code::invalid_input);
+		open(restored, aad);
+		EXPECT_EQ(read_file(restored), payload);
+		EXPECT_EQ(read_file(plain), payload);
+		EXPECT_EQ(read_file(sibling), sentinel);
+		EXPECT_EQ(read_file(existing), sentinel);
+		EXPECT_TRUE(fs::remove(restored));
+		EXPECT_TRUE(fs::remove(sealed));
+		EXPECT_EQ(std::distance(fs::directory_iterator(root), fs::directory_iterator{}), 3);
+	}
+}
 
 TEST(File, RoundTripsSmallFile)
 {
