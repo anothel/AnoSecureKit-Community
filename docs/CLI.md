@@ -297,9 +297,24 @@ Do not paste two lines at once. Input arriving after a discard may still
 reach the next prompt. Each entry must be nonempty and at most 4096 bytes.
 The CLI compares the resulting bytes exactly, including spaces.
 
-Use this flag once, only for sealing with a Linux terminal or a native
-Windows console. It rejects file and descriptor password sources, redirected
-stdin, and `--in -`. Confirmation never falls back to a single entry.
+Use this flag once, only for sealing. These input profiles are eligible:
+
+- Linux: a blocking devpts pseudo-terminal in canonical mode with the N_TTY
+  line discipline. Input uses the bytes supplied by the terminal.
+- Windows: a native console with line, echo and processed input enabled,
+  virtual terminal input disabled, and input code page 437, 949, 1252 or
+  65001 (UTF-8). Confirmation reads Unicode input and encodes it strictly
+  in that code page. An unrepresentable character fails the operation.
+  Backspace in this mode removes one complete Unicode code point.
+
+For example, Korean text can produce different password bytes in CP949 and
+UTF-8. Keep the same encoding when opening the file. For exact non-ASCII
+recovery, use a protected password file with the original encoded bytes
+without an extra newline. The legacy single prompt is unchanged.
+
+Other terminal profiles, password files or descriptors as confirmation
+sources, redirected stdin and `--in -` are rejected before prompting.
+Confirmation never falls back to a single entry.
 A mismatch, cancellation, or confirmation error stops sealing before the CLI
 creates output or writes ciphertext to stdout. Shell redirection can create
 or truncate a file before the CLI starts.

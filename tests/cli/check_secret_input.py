@@ -216,6 +216,30 @@ with tempfile.TemporaryDirectory() as tmp:
             prompt(b'secret-sentinel' + control, False, error=b'password input cancelled')
         prompt(b'x' * 4097 + b'\n', False, error=b'password input too long')
         if sys.platform.startswith('linux'):
+            # A real PTY in a noncanonical profile must be rejected without
+            # touching the queued bytes, terminal state, input or destination.
+            master, slave = pty.openpty()
+            try:
+                saved = termios.tcgetattr(slave)
+                saved[3] &= ~(termios.ICANON | termios.ECHO)
+                termios.tcsetattr(slave, termios.TCSANOW, saved)
+                saved = termios.tcgetattr(slave)
+                output.write_bytes(b'preserve')
+                before = set(root.iterdir())
+                queued = b'queued-sentinel'
+                assert os.write(master, queued) == len(queued)
+                result = run(['seal-file-password', '--in', str(plain), '--out', str(output),
+                              interactive, confirm], stdin=slave)
+                assert result.stderr == b'password confirmation requires a supported terminal\n'
+                assert saved == termios.tcgetattr(slave)
+                assert select.select([slave], [], [], 1)[0] and os.read(slave, 100) == queued
+                assert set(root.iterdir()) == before and output.read_bytes() == b'preserve'
+                assert plain.read_bytes() == b'payload\x00\xff'
+                output.unlink()
+            finally:
+                os.close(master)
+                os.close(slave)
+
             def confirmation(first, second, error=None, target=None, broken=False):
                 global checks
                 dest = root / 'confirmed'
@@ -272,6 +296,8 @@ with tempfile.TemporaryDirectory() as tmp:
                     os.close(slave)
 
             value = b'secret-sentinel'
+            korean = '\ud55c\uae00'.encode('utf-8')
+            confirmation(korean + b'\n', korean + b'\n')
             confirmation(value + b'\r\nwrong\n', value + b'\n')
             confirmation(value + b'\n' + value + b'\n', b'different\n', b'do not match')
             confirmation(b'x' * 4096 + b'\n', b'x' * 4096 + b'\r')

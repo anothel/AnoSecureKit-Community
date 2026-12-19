@@ -40,6 +40,12 @@
 #include <signal.h>
 #include <termios.h>
 #include <unistd.h>
+#ifdef __linux__
+#include <linux/magic.h>
+#include <linux/tty.h>
+#include <sys/ioctl.h>
+#include <sys/vfs.h>
+#endif
 #endif
 
 namespace
@@ -539,22 +545,33 @@ private:
 
 #endif
 
-// Confirmation requires a native queue that we can flush between entries.
-// Reject an unavailable profile before reading any credential.
-bool confirmation_terminal_available()
-{
+// Only confirmation uses the qualified two-stage input profiles. Check
+// before changing the terminal, flushing its input or prompting the user.
 #ifdef _WIN32
-	const HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
-	DWORD mode = 0, events = 0;
-	return GetFileType(input) == FILE_TYPE_CHAR && GetConsoleMode(input, &mode) &&
-	       GetNumberOfConsoleInputEvents(input, &events) && GetConsoleCP() != 0;
-#elif defined(__linux__)
-	termios mode{};
-	return isatty(STDIN_FILENO) && tcgetattr(STDIN_FILENO, &mode) == 0;
-#else
-	return false;
-#endif
+bool confirmation_supported(HANDLE input, DWORD mode, UINT page)
+{
+	constexpr DWORD ordinary = ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT;
+	DWORD events = 0;
+	return (mode & ordinary) == ordinary && !(mode & ENABLE_VIRTUAL_TERMINAL_INPUT) &&
+	       (page == 437 || page == 949 || page == 1252 || page == CP_UTF8) &&
+	       GetFileType(input) == FILE_TYPE_CHAR && GetNumberOfConsoleInputEvents(input, &events);
 }
+#elif defined(__linux__)
+bool confirmation_supported(const termios &mode)
+{
+	struct statfs fs{};
+	int discipline = -1;
+	const int flags = fcntl(STDIN_FILENO, F_GETFL);
+	return (mode.c_lflag & ICANON) && flags >= 0 && !(flags & O_NONBLOCK) &&
+	       fstatfs(STDIN_FILENO, &fs) == 0 && fs.f_type == DEVPTS_SUPER_MAGIC &&
+	       ioctl(STDIN_FILENO, TIOCGETD, &discipline) == 0 && discipline == N_TTY;
+}
+#else
+bool confirmation_supported(const termios &)
+{
+	return false;
+}
+#endif
 
 // Restore terminal modes on every normal return and exception, including cancellation.
 // External termination (SIGKILL, console closure) cannot be recovered here.
@@ -567,11 +584,19 @@ public:
 		handle_ = GetStdHandle(STD_INPUT_HANDLE);
 		if (!GetConsoleMode(handle_, &saved_))
 			throw std::runtime_error("password prompt requires a terminal");
+		if (confirm_)
+		{
+			page_ = GetConsoleCP();
+			if (!confirmation_supported(handle_, saved_, page_))
+				throw std::runtime_error("password confirmation requires a supported terminal");
+		}
 		if (!SetConsoleMode(handle_, saved_ & ~(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT)))
 			throw std::runtime_error("password terminal setup failed");
 #else
 		if (!isatty(STDIN_FILENO) || tcgetattr(STDIN_FILENO, &saved_) != 0)
 			throw std::runtime_error("password prompt requires a terminal");
+		if (confirm_ && !confirmation_supported(saved_))
+			throw std::runtime_error("password confirmation requires a supported terminal");
 		auto mode = saved_;
 		mode.c_lflag &= static_cast<tcflag_t>(~(ECHO | ECHONL | ICANON | ISIG));
 		mode.c_iflag &= static_cast<tcflag_t>(~(ICRNL | INLCR | IGNCR | ISTRIP | IXON | IXOFF | PARMRK));
@@ -608,15 +633,51 @@ public:
 #endif
 		return restored_ && cleared;
 	}
-	void read_byte(std::byte &value)
+	// Legacy single entry keeps its byte reader. For confirmation, consume a
+	// complete Unicode scalar and reject lossy code-page conversions.
+	std::size_t read_input(std::span<std::byte, 4> bytes)
 	{
+		auto &value = bytes.front();
 #ifdef _WIN32
 		DWORD count = 0;
-		if (!ReadConsoleA(handle_, &value, 1, &count, nullptr) || count != 1)
+		if (!confirm_)
+		{
+			if (!ReadConsoleA(handle_, &value, 1, &count, nullptr) || count != 1)
+				throw std::runtime_error("password input failed");
+			return 1;
+		}
+		struct sensitive_text
+		{
+			wchar_t input[2]{};
+			wchar_t decoded[2]{};
+			~sensitive_text()
+			{
+				wipe_secret(std::as_writable_bytes(std::span(input)));
+				wipe_secret(std::as_writable_bytes(std::span(decoded)));
+			}
+		} text;
+		if (!ReadConsoleW(handle_, text.input, 1, &count, nullptr) || count != 1)
 			throw std::runtime_error("password input failed");
+		const int units = IS_HIGH_SURROGATE(text.input[0]) ? 2 : 1;
+		if (units == 2 && (!ReadConsoleW(handle_, text.input + 1, 1, &count, nullptr) || count != 1 ||
+		                      !IS_LOW_SURROGATE(text.input[1])))
+			throw std::runtime_error("password input failed");
+		if (IS_LOW_SURROGATE(text.input[0]) || GetConsoleCP() != page_)
+			throw std::runtime_error("password input failed");
+		const bool utf8 = page_ == CP_UTF8;
+		BOOL substituted = FALSE;
+		auto *encoded = reinterpret_cast<char *>(bytes.data());
+		const int size = WideCharToMultiByte(page_, utf8 ? WC_ERR_INVALID_CHARS : WC_NO_BEST_FIT_CHARS,
+		    text.input, units, encoded, static_cast<int>(bytes.size()), nullptr, utf8 ? nullptr : &substituted);
+		if (size <= 0 || substituted ||
+		    MultiByteToWideChar(page_, MB_ERR_INVALID_CHARS, encoded, size, text.decoded, 2) != units ||
+		    !std::equal(text.input, text.input + units, text.decoded))
+			throw std::runtime_error("password cannot be represented in the console code page");
+		return static_cast<std::size_t>(size);
 #else
 		if (::read(STDIN_FILENO, &value, 1) != 1)
 			throw std::runtime_error("password input failed");
+		return 1;
 #endif
 	}
 
@@ -626,6 +687,7 @@ private:
 #ifdef _WIN32
 	HANDLE handle_;
 	DWORD saved_ = 0;
+	UINT page_ = 0;
 #else
 	termios saved_{};
 #endif
@@ -636,23 +698,33 @@ secret_buffer<> read_password_entry(password_terminal &terminal)
 	constexpr std::size_t prompt_limit = 4096;
 	secret_buffer<> password;
 	password.reserve(prompt_limit);
+	// A backspace removes a whole encoded character on the wide input path.
+	secret_buffer<> widths;
+	widths.reserve(prompt_limit);
 	for (;;)
 	{
-		secret_array<1> input;
+		secret_array<4> input;
 		auto &value = input.bytes().front();
-		terminal.read_byte(value);
+		const auto size = terminal.read_input(input.bytes());
 		if (value == std::byte{3} || value == std::byte{4} || value == std::byte{26})
 			throw std::runtime_error("password input cancelled");
 		if (value == std::byte{'\r'} || value == std::byte{'\n'})
 			break;
 		if (value == std::byte{8} || value == std::byte{127})
 		{
-			password.pop_back();
+			if (!widths.empty())
+			{
+				const auto width = std::to_integer<unsigned>(widths.bytes().back());
+				widths.pop_back();
+				for (unsigned i = 0; i < width; ++i)
+					password.pop_back();
+			}
 			continue;
 		}
-		if (password.size() == prompt_limit)
+		if (size > prompt_limit - password.size())
 			throw std::runtime_error("password input too long");
-		password.push_back(value);
+		password.append(std::span(input.bytes()).first(size));
+		widths.push_back(static_cast<std::byte>(size));
 	}
 	return password;
 }
@@ -984,8 +1056,6 @@ password_file_command_options parse_password_file_command_options(int argc, char
 	{
 		if (command != "seal-file-password" || source != "--password-prompt" || options.input_is_stdin)
 			throw std::runtime_error("invalid --confirm-password combination");
-		if (!confirmation_terminal_available())
-			throw std::runtime_error("password confirmation requires a supported terminal");
 	}
 
 	if (source == "--password-prompt")
