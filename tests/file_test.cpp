@@ -11,6 +11,7 @@
 #include <streambuf>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 
 #include <gtest/gtest.h>
@@ -398,8 +399,21 @@ TEST(File, KoreanPathsWithSpacesAndAad)
 {
 	namespace fs = std::filesystem;
 	// UTF-8 literals construct native paths independently of the CLI's narrow argv.
-	const auto root = fs::current_path() / u8"\ubcf4\uad00 \uc790\ub8cc";
-	ASSERT_TRUE(fs::create_directory(root));
+	// Claim a fresh directory atomically, even when several suites share a workspace.
+	fs::path root;
+	for (unsigned int i = 0; i < 128; ++i)
+	{
+		auto candidate = fs::current_path() / u8"\ubcf4\uad00 \uc790\ub8cc ";
+		candidate += std::to_string(i);
+		std::error_code ec;
+		if (fs::create_directory(candidate, ec))
+		{
+			root = std::move(candidate);
+			break;
+		}
+		ASSERT_TRUE(!ec || ec == std::errc::file_exists) << ec.message();
+	}
+	ASSERT_FALSE(root.empty());
 	struct cleanup
 	{
 		fs::path directory;
