@@ -684,6 +684,19 @@ if(ANOSECUREKIT_BUILD_TESTS)
     endif()
   endif()
 
+  if(WIN32 AND MSVC)
+    add_executable(anosecurekit_inheritance_test tests/io/windows_output_inheritance.cpp)
+    if(BUILD_SHARED_LIBS)
+      # Keep the private output factory out of the DLL's exported ABI.
+      target_sources(anosecurekit_inheritance_test PRIVATE src/file_io.cpp)
+    endif()
+    target_link_libraries(anosecurekit_inheritance_test PRIVATE anosecurekit::anosecurekit)
+    target_compile_options(anosecurekit_inheritance_test PRIVATE ${_anosecurekit_compile_options})
+    add_test(NAME FileIo.WindowsOutputInheritance COMMAND anosecurekit_inheritance_test)
+    set_tests_properties(FileIo.WindowsOutputInheritance PROPERTIES TIMEOUT 45 ${_anosecurekit_test_properties})
+    list(APPEND _anosecurekit_check_dependencies anosecurekit_inheritance_test)
+  endif()
+
   # Interposition is confined to a Linux test DSO loaded by isolated children.
   # Product libraries/CLI and installed packages never link these hooks.
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET anosecurekit_cli)
