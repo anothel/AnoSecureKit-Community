@@ -729,6 +729,27 @@ secret_buffer<> read_password_entry(password_terminal &terminal)
 	return password;
 }
 
+// On Windows check the native write, including a short write or a closed
+// stderr pipe. Never read another credential after a failed prompt.
+void write_confirmation_prompt(std::string_view text)
+{
+#ifdef _WIN32
+	DWORD written = 0;
+	if (!WriteFile(GetStdHandle(STD_ERROR_HANDLE), text.data(), static_cast<DWORD>(text.size()), &written, nullptr) ||
+	    written != text.size())
+		throw std::runtime_error("password prompt failed");
+#else
+	if (!(std::cerr << text << std::flush))
+		throw std::runtime_error("password prompt failed");
+#endif
+}
+
+#ifdef _WIN32
+constexpr char prompt_newline[] = "\r\n";
+#else
+constexpr char prompt_newline[] = "\n";
+#endif
+
 secret_buffer<> password_from_prompt(bool confirm)
 {
 #ifdef __linux__
@@ -738,16 +759,17 @@ secret_buffer<> password_from_prompt(bool confirm)
 		guard.emplace("password prompt setup failed");
 #endif
 	password_terminal terminal(confirm);
-	std::cerr << "Password: " << std::flush;
-	if (confirm && !std::cerr)
-		throw std::runtime_error("password prompt failed");
+	if (confirm)
+		write_confirmation_prompt("Password: ");
+	else
+		std::cerr << "Password: " << std::flush;
 	auto password = read_password_entry(terminal);
 	if (confirm && !password.empty())
 	{
 		if (!terminal.discard_input())
 			throw std::runtime_error("password input reset failed");
-		if (!(std::cerr << "\nConfirm password: " << std::flush))
-			throw std::runtime_error("password prompt failed");
+		write_confirmation_prompt(prompt_newline);
+		write_confirmation_prompt("Confirm password: ");
 		const auto repeated = read_password_entry(terminal);
 		if (repeated.empty())
 			throw std::runtime_error("password must not be empty");
@@ -756,9 +778,10 @@ secret_buffer<> password_from_prompt(bool confirm)
 	}
 	if (!terminal.restore())
 		throw std::runtime_error("password terminal restore failed");
-	std::cerr << '\n';
-	if (confirm && !std::cerr)
-		throw std::runtime_error("password prompt failed");
+	if (confirm)
+		write_confirmation_prompt(prompt_newline);
+	else
+		std::cerr << '\n';
 	if (password.empty())
 		throw std::runtime_error("password must not be empty");
 	return password;
