@@ -73,6 +73,22 @@ jobs:
       - name: Build and test
         run: cmake --build build --config ${{ matrix.build_type }} --target check
 
+      - name: Report Korean CLI path coverage
+        if: runner.os == 'Windows'
+        shell: python
+        run: |
+          from pathlib import Path
+          results = {
+              b"-- Korean CLI paths passed for SKF1 and SKP1": "PASS: Korean CLI round trips (SKF1, SKP1)",
+              b"-- NOT_RUN: Korean CLI round trips, narrow argv substituted both syllables":
+                  "NOT_RUN: Korean CLI round trips (lossy argv). PASS: key and password paths rejected without output.",
+          }
+          lines = Path("build/Testing/Temporary/LastTest.log").read_bytes().splitlines()
+          matches = [results[line] for line in lines if line in results]
+          if len(matches) != 1:
+              raise SystemExit("Expected exactly one Korean CLI result in the CTest log")
+          print(matches[0])
+
       - name: Package check
         run: cmake --build build --config ${{ matrix.build_type }} --target package-check
 
@@ -211,6 +227,22 @@ jobs:
 
       - name: Build and test
         run: cmake --build build --config Release --target check
+
+      - name: Report Korean CLI path coverage
+        if: runner.os == 'Windows'
+        shell: python
+        run: |
+          from pathlib import Path
+          results = {
+              b"-- Korean CLI paths passed for SKF1 and SKP1": "PASS: Korean CLI round trips (SKF1, SKP1)",
+              b"-- NOT_RUN: Korean CLI round trips, narrow argv substituted both syllables":
+                  "NOT_RUN: Korean CLI round trips (lossy argv). PASS: key and password paths rejected without output.",
+          }
+          lines = Path("build/Testing/Temporary/LastTest.log").read_bytes().splitlines()
+          matches = [results[line] for line in lines if line in results]
+          if len(matches) != 1:
+              raise SystemExit("Expected exactly one Korean CLI result in the CTest log")
+          print(matches[0])
 
       - name: Package check
         run: cmake --build build --config Release --target package-check
