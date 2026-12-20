@@ -148,6 +148,8 @@ jobs:
           test -f "${{ github.workspace }}/build/package-check/install/lib/cmake/anosecurekit/anosecurekitTargets-release.cmake"
 
   linux-static:
+    outputs:
+      bundle: ${{ steps.exchange.outputs.bundle }}
     name: ubuntu-latest gcc Release static
     runs-on: ubuntu-latest
 
@@ -202,7 +204,15 @@ jobs:
           test -f "${{ github.workspace }}/build/package-check/install/lib/cmake/anosecurekit/anosecurekitTargets.cmake"
           test -f "${{ github.workspace }}/build/package-check/install/lib/cmake/anosecurekit/anosecurekitTargets-release.cmake"
 
+      - name: Seal Linux exchange files
+        id: exchange
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        run: python3 tests/cli/cross_os_restore.py seal build/package-check/install/bin/anosecurekit
+
   windows-shared:
+    needs: linux-static
+    outputs:
+      bundle: ${{ steps.exchange.outputs.bundle }}
     name: windows-latest msvc Release shared
     runs-on: windows-latest
 
@@ -275,6 +285,34 @@ jobs:
               throw "Missing $file"
             }
           }
+
+      - name: Restore Linux files and seal Windows exchange files
+        id: exchange
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        shell: pwsh
+        env:
+          PEER_BUNDLE: ${{ needs.linux-static.outputs.bundle }}
+        run: |
+          $env:PATH = "$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows/bin;$env:PATH"
+          $cli = "build/package-check/install/bin/anosecurekit.exe"
+          python tests/cli/cross_os_restore.py open $cli
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/cli/cross_os_restore.py seal $cli
+
+  restore-windows-files:
+    needs: windows-shared
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build Linux CLI
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DANOSECUREKIT_BUILD_TESTS=OFF
+          cmake --build build --target anosecurekit_cli --parallel 2
+      - name: Restore Windows files
+        env:
+          PEER_BUNDLE: ${{ needs.windows-shared.outputs.bundle }}
+        run: python3 tests/cli/cross_os_restore.py open build/anosecurekit
 
   linux-shared-abi:
     name: ubuntu-latest ${{ matrix.compiler }} Release shared ABI
