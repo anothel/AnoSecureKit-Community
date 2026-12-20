@@ -4,6 +4,6 @@
 namespace anosecurekit::cli
 {
 
-int run(int argc, char **argv);
+int run(int argc, char **argv, wchar_t **native = nullptr);
 
 } // namespace anosecurekit::cli
