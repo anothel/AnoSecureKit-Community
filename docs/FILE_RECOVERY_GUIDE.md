@@ -122,6 +122,38 @@ anosecurekit open-file-password --in private-backup/sample.skp --out private-res
 Compare each restored file with `private-input/sample.bin` before relying on
 the backup. For a later recovery attempt, use a new output name each time.
 
+## Move a backup between Linux and Windows
+
+The 0.4.1 candidate has been tested with Korean filenames and spaces for
+`SKF1` and `SKP1`. Keep path handling separate from password and AAD encoding.
+
+| Interface | How to pass paths | Limits |
+| --- | --- | --- |
+| Linux CLI | Use a UTF-8 shell and quote each path, including `--key-file` or `--password-file`. | A different locale or a transfer tool that rewrites names can change the path bytes. |
+| Windows CLI | Use a Unicode-aware shell such as PowerShell. The native CLI reads wide path arguments. | A legacy launcher can lose characters before the CLI starts. Console password input has [separate encoding rules](CLI.md#password-input-sources). |
+| C++ SDK | Pass a `std::filesystem::path` constructed from the local filename, using native wide strings on Windows and the original path bytes on Linux. | Your application must preserve those names when reading arguments or converting text. |
+
+On the receiving machine, use the actual local name. Two names that look
+identical can have different Unicode representations (NFC and NFD), even on
+local NTFS. If a name looks wrong or ambiguous, stop and identify the copy
+from the trusted backup record. Avoid guessing, normalizing or replacing
+characters. Network shares and other filesystems may handle names differently.
+
+For example, copy the synthetic `sample.skf` above as binary data to
+`private-backup/한글 사본.skf`. Retrieve the same key separately. In PowerShell
+or Bash, run the second command only if verification exits with code zero.
+Use a fresh output path and compare the result with the original bytes.
+
+```sh
+anosecurekit verify-file --in "private-backup/한글 사본.skf" --key-file "private-credentials/key.hex" --aad-text record:v1
+anosecurekit open-file --in "private-backup/한글 사본.skf" --out "private-restore/복원 결과.bin" --key-file "private-credentials/key.hex" --aad-text record:v1
+```
+
+For `SKP1`, follow the password example above. Transfer the protected password
+file separately in binary mode. Text editors can change its encoding or line
+endings. If the original AAD included a filename, supply the original AAD
+bytes even when the local name changes.
+
 ## File metadata
 
 These formats recover the payload bytes. They do not preserve or restore the
