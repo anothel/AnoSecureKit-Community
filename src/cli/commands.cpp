@@ -483,12 +483,32 @@ void key_from_file(const std::filesystem::path &path, anosecurekit::key256 &key)
 	key_from_hex(trim_ascii_whitespace(text), key);
 }
 
-void key_from_option(std::string_view option, std::string_view value, anosecurekit::key256 &key)
+struct arguments
+{
+	char **text;
+	wchar_t **native;
+
+	char *operator[](int index) const
+	{
+		return text[index];
+	}
+
+	std::filesystem::path path(int index) const
+	{
+#ifdef _WIN32
+		if (native != nullptr)
+			return std::filesystem::path(native[index]);
+#endif
+		return std::filesystem::path(text[index]);
+	}
+};
+
+void key_from_option(std::string_view option, arguments argv, int index, anosecurekit::key256 &key)
 {
 	if (option == "--key-hex" || option == "--wrapping-key-hex")
-		key_from_hex(value, key);
+		key_from_hex(argv[index], key);
 	else
-		key_from_file(std::filesystem::path(value), key);
+		key_from_file(argv.path(index), key);
 }
 
 anosecurekit::bytes aad_from_option(std::string_view option, std::string_view value)
@@ -892,7 +912,7 @@ void reject_duplicate(bool already_set, std::string_view option)
 	}
 }
 
-bool is_standard_stream_marker(std::string_view value)
+bool is_standard_stream_marker(const std::filesystem::path &value)
 {
 	return value == "-";
 }
@@ -907,7 +927,7 @@ void parse_verified_stdout(bool &enabled, bool is_open_command)
 	enabled = true;
 }
 
-file_command_options parse_file_command_options(int argc, char **argv)
+file_command_options parse_file_command_options(int argc, arguments argv)
 {
 	const std::string_view command = argv[1];
 	const bool requires_output = command != "verify-file";
@@ -932,8 +952,8 @@ file_command_options parse_file_command_options(int argc, char **argv)
 		if (option == "--in")
 		{
 			reject_duplicate(options.has_input, option);
-			options.input = std::filesystem::path(value);
-			options.input_is_stdin = is_standard_stream_marker(value);
+			options.input = argv.path(index);
+			options.input_is_stdin = is_standard_stream_marker(options.input);
 			options.has_input = true;
 		}
 		else if (option == "--out")
@@ -943,8 +963,8 @@ file_command_options parse_file_command_options(int argc, char **argv)
 				throw std::runtime_error("unsupported file option: --out");
 			}
 			reject_duplicate(options.has_output, option);
-			options.output = std::filesystem::path(value);
-			options.output_is_stdout = is_standard_stream_marker(value);
+			options.output = argv.path(index);
+			options.output_is_stdout = is_standard_stream_marker(options.output);
 			options.has_output = true;
 		}
 		else if (option == "--key-hex" || option == "--key-file")
@@ -953,7 +973,7 @@ file_command_options parse_file_command_options(int argc, char **argv)
 			{
 				throw std::runtime_error("conflicting key options");
 			}
-			key_from_option(option, value, options.key.bytes());
+			key_from_option(option, argv, index, options.key.bytes());
 			options.has_key = true;
 		}
 		else if (option == "--aad-text" || option == "--aad-hex")
@@ -984,7 +1004,7 @@ file_command_options parse_file_command_options(int argc, char **argv)
 	return options;
 }
 
-password_file_command_options parse_password_file_command_options(int argc, char **argv)
+password_file_command_options parse_password_file_command_options(int argc, arguments argv)
 {
 	const std::string_view command = argv[1];
 	const bool requires_output = command != "verify-file-password";
@@ -996,7 +1016,7 @@ password_file_command_options parse_password_file_command_options(int argc, char
 	password_file_command_options options;
 	bool confirm = false;
 	std::string_view source;
-	std::string_view source_value;
+	int source_index = 0;
 	for (int index = 2; index < argc; ++index)
 	{
 		const std::string_view option = argv[index];
@@ -1027,8 +1047,8 @@ password_file_command_options parse_password_file_command_options(int argc, char
 		if (option == "--in")
 		{
 			reject_duplicate(options.has_input, option);
-			options.input = std::filesystem::path(value);
-			options.input_is_stdin = is_standard_stream_marker(value);
+			options.input = argv.path(index);
+			options.input_is_stdin = is_standard_stream_marker(options.input);
 			options.has_input = true;
 		}
 		else if (option == "--out")
@@ -1038,8 +1058,8 @@ password_file_command_options parse_password_file_command_options(int argc, char
 				throw std::runtime_error("unsupported password file option");
 			}
 			reject_duplicate(options.has_output, option);
-			options.output = std::filesystem::path(value);
-			options.output_is_stdout = is_standard_stream_marker(value);
+			options.output = argv.path(index);
+			options.output_is_stdout = is_standard_stream_marker(options.output);
 			options.has_output = true;
 		}
 		else if (option == "--password-file" || option == "--password-fd")
@@ -1047,7 +1067,7 @@ password_file_command_options parse_password_file_command_options(int argc, char
 			if (options.has_password)
 				throw std::runtime_error("conflicting password sources");
 			source = option;
-			source_value = value;
+			source_index = index;
 			options.has_password = true;
 		}
 		else if (option == "--aad-text" || option == "--aad-hex")
@@ -1088,9 +1108,9 @@ password_file_command_options parse_password_file_command_options(int argc, char
 		options.password = password_from_prompt(confirm);
 	}
 	else if (source == "--password-fd")
-		options.password = password_from_descriptor(source_value, options.input_is_stdin);
+		options.password = password_from_descriptor(argv[source_index], options.input_is_stdin);
 	else
-		options.password = password_from_file(std::filesystem::path(source_value));
+		options.password = password_from_file(argv.path(source_index));
 	return options;
 }
 
@@ -1639,7 +1659,7 @@ void run_verify_file_command(const Options &options, Operation operation)
 	operation(*input, output);
 }
 
-wrap_key_options parse_wrap_key_options(int argc, char **argv)
+wrap_key_options parse_wrap_key_options(int argc, arguments argv)
 {
 	if (argc < 6 || ((argc - 2) % 2) != 0)
 	{
@@ -1650,7 +1670,6 @@ wrap_key_options parse_wrap_key_options(int argc, char **argv)
 	for (int index = 2; index < argc; index += 2)
 	{
 		const std::string_view option = argv[index];
-		const std::string_view value = argv[index + 1];
 
 		if (option == "--key-hex" || option == "--key-file")
 		{
@@ -1658,7 +1677,7 @@ wrap_key_options parse_wrap_key_options(int argc, char **argv)
 			{
 				throw std::runtime_error("conflicting key options");
 			}
-			key_from_option(option, value, options.key.bytes());
+			key_from_option(option, argv, index + 1, options.key.bytes());
 			options.has_key = true;
 		}
 		else if (option == "--wrapping-key-hex" || option == "--wrapping-key-file")
@@ -1667,13 +1686,13 @@ wrap_key_options parse_wrap_key_options(int argc, char **argv)
 			{
 				throw std::runtime_error("conflicting wrapping key options");
 			}
-			key_from_option(option, value, options.wrapping_key.bytes());
+			key_from_option(option, argv, index + 1, options.wrapping_key.bytes());
 			options.has_wrapping_key = true;
 		}
 		else if (option == "--out")
 		{
 			reject_duplicate(options.has_output, option);
-			options.output = std::filesystem::path(value);
+			options.output = argv.path(index + 1);
 			options.has_output = true;
 		}
 		else
@@ -1690,7 +1709,7 @@ wrap_key_options parse_wrap_key_options(int argc, char **argv)
 	return options;
 }
 
-unwrap_key_options parse_unwrap_key_options(int argc, char **argv)
+unwrap_key_options parse_unwrap_key_options(int argc, arguments argv)
 {
 	if (argc < 6 || ((argc - 2) % 2) != 0)
 	{
@@ -1709,7 +1728,7 @@ unwrap_key_options parse_unwrap_key_options(int argc, char **argv)
 			{
 				throw std::runtime_error("conflicting packet options");
 			}
-			options.packet = option == "--packet-hex" ? anosecurekit::hex_decode(value) : read_file(std::filesystem::path(value));
+			options.packet = option == "--packet-hex" ? anosecurekit::hex_decode(value) : read_file(argv.path(index + 1));
 			options.has_packet = true;
 		}
 		else if (option == "--wrapping-key-hex" || option == "--wrapping-key-file")
@@ -1718,13 +1737,13 @@ unwrap_key_options parse_unwrap_key_options(int argc, char **argv)
 			{
 				throw std::runtime_error("conflicting wrapping key options");
 			}
-			key_from_option(option, value, options.wrapping_key.bytes());
+			key_from_option(option, argv, index + 1, options.wrapping_key.bytes());
 			options.has_wrapping_key = true;
 		}
 		else if (option == "--out")
 		{
 			reject_duplicate(options.has_output, option);
-			options.output = std::filesystem::path(value);
+			options.output = argv.path(index + 1);
 			options.has_output = true;
 		}
 		else
@@ -1741,7 +1760,7 @@ unwrap_key_options parse_unwrap_key_options(int argc, char **argv)
 	return options;
 }
 
-encrypt_options parse_encrypt_options(int argc, char **argv)
+encrypt_options parse_encrypt_options(int argc, arguments argv)
 {
 	if (argc < 6 || ((argc - 2) % 2) != 0)
 	{
@@ -1760,7 +1779,7 @@ encrypt_options parse_encrypt_options(int argc, char **argv)
 			{
 				throw std::runtime_error("conflicting input options");
 			}
-			options.plaintext = option == "--text" ? bytes_from_text(value) : read_file(std::filesystem::path(value));
+			options.plaintext = option == "--text" ? bytes_from_text(value) : read_file(argv.path(index + 1));
 			options.has_plaintext = true;
 		}
 		else if (option == "--key-hex" || option == "--key-file")
@@ -1769,7 +1788,7 @@ encrypt_options parse_encrypt_options(int argc, char **argv)
 			{
 				throw std::runtime_error("conflicting key options");
 			}
-			key_from_option(option, value, options.key.bytes());
+			key_from_option(option, argv, index + 1, options.key.bytes());
 			options.has_key = true;
 		}
 		else if (option == "--aad-text" || option == "--aad-hex")
@@ -1784,7 +1803,7 @@ encrypt_options parse_encrypt_options(int argc, char **argv)
 		else if (option == "--out")
 		{
 			reject_duplicate(options.has_output, option);
-			options.output = std::filesystem::path(value);
+			options.output = argv.path(index + 1);
 			options.has_output = true;
 		}
 		else
@@ -1801,7 +1820,7 @@ encrypt_options parse_encrypt_options(int argc, char **argv)
 	return options;
 }
 
-decrypt_options parse_decrypt_options(int argc, char **argv)
+decrypt_options parse_decrypt_options(int argc, arguments argv)
 {
 	if (argc < 6 || ((argc - 2) % 2) != 0)
 	{
@@ -1820,7 +1839,7 @@ decrypt_options parse_decrypt_options(int argc, char **argv)
 			{
 				throw std::runtime_error("conflicting packet options");
 			}
-			options.packet = option == "--packet-hex" ? anosecurekit::hex_decode(value) : read_file(std::filesystem::path(value));
+			options.packet = option == "--packet-hex" ? anosecurekit::hex_decode(value) : read_file(argv.path(index + 1));
 			options.has_packet = true;
 		}
 		else if (option == "--key-hex" || option == "--key-file")
@@ -1829,7 +1848,7 @@ decrypt_options parse_decrypt_options(int argc, char **argv)
 			{
 				throw std::runtime_error("conflicting key options");
 			}
-			key_from_option(option, value, options.key.bytes());
+			key_from_option(option, argv, index + 1, options.key.bytes());
 			options.has_key = true;
 		}
 		else if (option == "--aad-text" || option == "--aad-hex")
@@ -1844,7 +1863,7 @@ decrypt_options parse_decrypt_options(int argc, char **argv)
 		else if (option == "--out")
 		{
 			reject_duplicate(options.has_output, option);
-			options.output = std::filesystem::path(value);
+			options.output = argv.path(index + 1);
 			options.has_output = true;
 		}
 		else
@@ -1884,8 +1903,9 @@ std::size_t parse_size(std::string_view text)
 namespace anosecurekit::cli
 {
 
-int run(int argc, char **argv)
+int run(int argc, char **text, wchar_t **native)
 {
+	const arguments argv{text, native};
 	// Both exception handlers pass messages to fail() for stderr and exit status 1.
 	// Keep diagnostics free of user-supplied secrets even when parsing fails.
 	try
@@ -1944,7 +1964,7 @@ int run(int argc, char **argv)
 
 		if (argc == 4 && is_arg(argv[1], "sha256") && is_arg(argv[2], "--file"))
 		{
-			std::cout << anosecurekit::hex_encode(anosecurekit::sha256(read_file(argv[3]))) << '\n';
+			std::cout << anosecurekit::hex_encode(anosecurekit::sha256(read_file(argv.path(3)))) << '\n';
 			complete_stdout();
 			return 0;
 		}
@@ -1968,7 +1988,7 @@ int run(int argc, char **argv)
 		    is_arg(argv[4], "--file"))
 		{
 			std::cout
-			    << anosecurekit::hex_encode(anosecurekit::hmac_sha256(anosecurekit::hex_decode(argv[3]), read_file(argv[5])))
+			    << anosecurekit::hex_encode(anosecurekit::hmac_sha256(anosecurekit::hex_decode(argv[3]), read_file(argv.path(5))))
 			    << '\n';
 			complete_stdout();
 			return 0;
@@ -2045,7 +2065,7 @@ int run(int argc, char **argv)
 
 		if (argc == 4 && is_arg(argv[1], "keygen") && is_arg(argv[2], "--out"))
 		{
-			write_generated_key(argv[3]);
+			write_generated_key(argv.path(3));
 			return 0;
 		}
 

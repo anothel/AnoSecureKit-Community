@@ -238,7 +238,10 @@ Successful text-output CLI commands write the result plus one trailing newline
 to stdout. File commands with `--out -` write raw binary bytes without adding a
 newline. Usage, parse, file, or decoding failures return exit code 1 and write a
 short message to stderr. Text arguments are treated as raw bytes in
-the active process encoding; the CLI does not normalize or transcode Unicode.
+the active process encoding. On Windows, the CLI reads file paths directly
+from the wide command line, including key and password file paths. This
+does not change the encoding of text or AAD values. Only a literal ASCII
+`-` selects a standard stream for options that support it.
 Decode commands use the same strict validation as the C++ APIs.
 
 For automation, treat stdout from file commands as binary, check the process
