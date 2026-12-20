@@ -1015,6 +1015,8 @@ password_file_command_options parse_password_file_command_options(int argc, argu
 
 	password_file_command_options options;
 	bool confirm = false;
+	// Record the option and its value index without reading a password during parsing.
+	// A file needs the original native path, while a descriptor uses the text argument.
 	std::string_view source;
 	int source_index = 0;
 	for (int index = 2; index < argc; ++index)
@@ -1095,12 +1097,15 @@ password_file_command_options parse_password_file_command_options(int argc, argu
 		throw std::runtime_error(std::string(password_file_command_usage(argv[1])));
 	}
 
+	// Confirmation requires an interactive seal. Standard input cannot also carry file data.
 	if (confirm)
 	{
 		if (command != "seal-file-password" || source != "--password-prompt" || options.input_is_stdin)
 			throw std::runtime_error("invalid --confirm-password combination");
 	}
 
+	// Read only the selected source after validating the command. The prompt has no value
+	// argument, so only the file and descriptor branches may use source_index.
 	if (source == "--password-prompt")
 	{
 		if (options.input_is_stdin)
