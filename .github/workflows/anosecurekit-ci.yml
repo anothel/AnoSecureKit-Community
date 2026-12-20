@@ -204,6 +204,10 @@ jobs:
           test -f "${{ github.workspace }}/build/package-check/install/lib/cmake/anosecurekit/anosecurekitTargets.cmake"
           test -f "${{ github.workspace }}/build/package-check/install/lib/cmake/anosecurekit/anosecurekitTargets-release.cmake"
 
+      - name: Verify installed Linux staging cancellation and interrupted delivery
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        run: python3 tests/cli/check_installed_delivery.py build/package-check/install/bin/anosecurekit
+
       - name: Seal Linux exchange files
         id: exchange
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
