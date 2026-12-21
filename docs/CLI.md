@@ -107,6 +107,18 @@ anosecurekit verify-file-password --in sealed-aad.skp --password-file password.b
 anosecurekit open-file-password --in sealed-aad.skp --out restored-skp-aad.bin --password-file password.bin --aad-text record:v1
 ```
 
+## Choosing a restore destination
+
+Run `anosecurekit help file-output` to compare output options for
+`open-file` and `open-file-password` without reading a key or opening a file.
+On Linux and Windows, prefer a new file in a private directory. If you
+pipe plaintext to another program, keep the result private until both
+programs succeed. Discard it if either program fails or is cancelled.
+
+On Linux, `--out - --verified-stdout` delays output until the entire file
+has been authenticated. Delivery can still fail. See [Behavior](#behavior)
+for temporary storage requirements and Windows limitations.
+
 ## Common File Recipes
 
 Run this separate sequence in a fresh private directory with synthetic

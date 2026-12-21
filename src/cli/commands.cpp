@@ -351,6 +351,28 @@ void complete_stdout()
 	}
 }
 
+void print_file_output_help()
+{
+	std::cout << R"(Restoring files with open-file and open-file-password
+
+--out <path>
+  Choose a new file in a private directory. The CLI refuses to overwrite
+  an existing file and publishes the result only after authentication.
+
+--out -
+  Plaintext may arrive before the entire file has been authenticated.
+  Keep it private until both the CLI and the receiver succeed. Discard
+  all staged output if either side fails or is cancelled.
+
+--out - --verified-stdout
+  Linux only. TMPDIR (default /tmp) must support O_TMPFILE and have room
+  for the full plaintext. Authentication finishes before output begins,
+  but delivery can still fail. Apply the same receiver checks as above.
+  Windows rejects --verified-stdout. Use a new output file instead.
+)";
+	complete_stdout();
+}
+
 void write_bytes(const anosecurekit::bytes &bytes)
 {
 	for (const std::byte byte : bytes)
@@ -1936,6 +1958,11 @@ int run(int argc, char **text, wchar_t **native)
 		// Handle help before dispatch so a usage query never opens a file or reads a key.
 		if (argc == 3 && is_arg(argv[1], "help"))
 		{
+			if (is_arg(argv[2], "file-output"))
+			{
+				print_file_output_help();
+				return 0;
+			}
 			if (print_command_help(argv[2]))
 			{
 				return 0;
