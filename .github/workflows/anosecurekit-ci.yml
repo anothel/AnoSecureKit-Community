@@ -150,6 +150,7 @@ jobs:
   linux-static:
     outputs:
       bundle: ${{ steps.exchange.outputs.bundle }}
+      exchange_attempt: ${{ github.run_attempt }}
     name: ubuntu-latest gcc Release static
     runs-on: ubuntu-latest
 
@@ -215,11 +216,23 @@ jobs:
           cmake -S tests/interop -B exchange -DCMAKE_BUILD_TYPE=Release -DASK_PREFIX="$PWD/build/package-check/install"
           cmake --build exchange --parallel 2
           python3 tests/cli/cross_os_restore.py seal build/package-check/install/bin/anosecurekit exchange/exchange
+          python3 tests/cli/cross_os_multichunk.py seal build/package-check/install/bin/anosecurekit exchange/exchange "$RUNNER_TEMP/ask29-out"
+
+      - name: Upload linux multi-chunk ciphertexts
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ask29-linux-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ask29-out/*.bin
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
 
   windows-shared:
     needs: linux-static
     outputs:
       bundle: ${{ steps.exchange.outputs.bundle }}
+      exchange_attempt: ${{ github.run_attempt }}
     name: windows-latest msvc Release shared
     runs-on: windows-latest
 
@@ -293,6 +306,13 @@ jobs:
             }
           }
 
+      - name: Download linux multi-chunk ciphertexts
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/download-artifact@v8
+        with:
+          name: ask29-linux-${{ needs.linux-static.outputs.exchange_attempt }}
+          path: ${{ runner.temp }}/ask29-in
+
       - name: Restore Linux files and seal Windows exchange files
         id: exchange
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
@@ -311,6 +331,20 @@ jobs:
           python tests/cli/cross_os_restore.py open $cli exchange/Release/exchange.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tests/cli/cross_os_restore.py seal $cli exchange/Release/exchange.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/cli/cross_os_multichunk.py open $cli exchange/Release/exchange.exe "$env:RUNNER_TEMP/ask29-in"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/cli/cross_os_multichunk.py seal $cli exchange/Release/exchange.exe "$env:RUNNER_TEMP/ask29-out"
+
+      - name: Upload windows multi-chunk ciphertexts
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ask29-windows-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ask29-out/*.bin
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
 
   restore-windows-files:
     needs: windows-shared
@@ -323,6 +357,13 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF -DANOSECUREKIT_BUILD_TESTS=OFF
           cmake --build build --target anosecurekit_cli --parallel 2
           cmake --install build --prefix "$PWD/build/package-check/install"
+      - name: Download windows multi-chunk ciphertexts
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/download-artifact@v8
+        with:
+          name: ask29-windows-${{ needs.windows-shared.outputs.exchange_attempt }}
+          path: ${{ runner.temp }}/ask29-in
+
       - name: Restore Windows files
         env:
           PEER_BUNDLE: ${{ needs.windows-shared.outputs.bundle }}
@@ -330,6 +371,7 @@ jobs:
           cmake -S tests/interop -B exchange -DCMAKE_BUILD_TYPE=Release -DASK_PREFIX="$PWD/build/package-check/install"
           cmake --build exchange --parallel 2
           python3 tests/cli/cross_os_restore.py open build/package-check/install/bin/anosecurekit exchange/exchange
+          python3 tests/cli/cross_os_multichunk.py open build/package-check/install/bin/anosecurekit exchange/exchange "$RUNNER_TEMP/ask29-in"
 
   linux-shared-abi:
     name: ubuntu-latest ${{ matrix.compiler }} Release shared ABI
