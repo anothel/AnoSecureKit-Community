@@ -17,13 +17,18 @@ FILES = {f"{actor}-{fmt}.bin": (actor, fmt) for actor in ACTORS for fmt in FORMA
 
 def invoke(args, actor, mode, fmt, source, target, aad):
     if actor == "SDK":
-        command = [args.sdk, mode, fmt, source, target, aad]
+        command = [args.sdk, mode, fmt, source]
+        if mode != "verify":
+            command.append(target)
+        command.append(aad)
     else:
         suffix, option, credential = FORMATS[fmt]
         secret = source.parent / "인증 자료"
         secret.write_bytes(credential)
-        command = [args.cli, mode + "-file" + suffix, "--in", source, "--out", target,
-                   option, secret, "--aad-text", aad]
+        command = [args.cli, mode + "-file" + suffix, "--in", source]
+        if mode != "verify":
+            command.extend(["--out", target])
+        command.extend([option, secret, "--aad-text", aad])
     return subprocess.run(command, capture_output=True, timeout=60)
 
 
@@ -40,18 +45,27 @@ def check_restore(args, directory, producer, consumer, fmt, aad, data, peer):
              ("truncated", data[:-1]), ("trailing", data + b"\0"))
     for case, malformed in cases:
         sealed.write_bytes(malformed)
-        result = invoke(args, consumer, "open", fmt, sealed, restored, aad)
-        if consumer == "SDK":
-            rejected = result.returncode == (3 if case == "tag" else 4) and not result.stderr
-        else:
-            message = b"File authentication failed" if case == "tag" else b"Invalid file sealing packet"
-            rejected = result.returncode == 1 and result.stderr.strip() == message
-        if not rejected or result.stdout or set(directory.iterdir()) != before:
-            raise RuntimeError(f"{label} {case} rejection or cleanup failed")
+        for mode in ("verify", "open"):
+            result = invoke(args, consumer, mode, fmt, sealed, restored, aad)
+            if consumer == "SDK":
+                # Verify distinguishes invalid_packet (5) from other failures.
+                invalid = 5 if mode == "verify" else 4
+                rejected = result.returncode == (3 if case == "tag" else invalid) and not result.stderr
+            else:
+                message = b"File authentication failed" if case == "tag" else b"Invalid file sealing packet"
+                rejected = result.returncode == 1 and result.stderr.strip() == message
+            if (not rejected or result.stdout or set(directory.iterdir()) != before or
+                    sealed.read_bytes() != malformed):
+                raise RuntimeError(f"{label} {case} {mode} rejection or cleanup failed")
 
     sealed.write_bytes(data)
+    result = invoke(args, consumer, "verify", fmt, sealed, None, aad)
+    if (result.returncode or result.stdout or result.stderr or
+            set(directory.iterdir()) != before or sealed.read_bytes() != data):
+        raise RuntimeError(f"{label} verification or input preservation failed")
+    print(f"PASS verify {label} tag/truncated/trailing rejected, valid input unchanged, no output")
     result = invoke(args, consumer, "open", fmt, sealed, restored, aad)
-    if (result.returncode or result.stdout or restored.read_bytes() != PAYLOAD or
+    if (result.returncode or result.stdout or sealed.read_bytes() != data or restored.read_bytes() != PAYLOAD or
             set(directory.iterdir()) != before | {restored}):
         raise RuntimeError(f"{label} retry or cleanup failed")
     if platform.system() == "Linux" and restored.stat().st_mode & 0o777 != 0o600:

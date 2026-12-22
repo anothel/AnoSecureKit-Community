@@ -81,6 +81,16 @@ class OutputSecurity(unittest.TestCase):
         return None
 
     @unittest.skipUnless(sys.platform == "linux", "Linux /dev/full")
+    def test_help_and_version_stdout_failure(self):
+        with open("/dev/full", "wb", buffering=0) as full:
+            for args in ([], ["help"], ["--help"], ["help", "open-file"],
+                         ["help", "file-output"], ["version"], ["--version"]):
+                with self.subTest(args=args):
+                    result = self.run_cli(args, stdout=full)
+                    self.assertEqual((result.returncode, result.stderr),
+                                     (1, b"failed to write stdout\n"))
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux /dev/full")
     def test_short_stdout_delivery(self):
         sentinel = self.root / "existing-output"
         sentinel.write_bytes(b"destination sentinel")

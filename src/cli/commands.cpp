@@ -101,7 +101,8 @@ void print_help()
 	             "[--aad-text <text>|--aad-hex <hex>] [--verified-stdout]\n"
 	          << "  anosecurekit verify-file-password --in <path|-> (--password-file <path>|--password-fd <n>|--password-prompt) "
 	             "[--aad-text <text>|--aad-hex <hex>]\n"
-	          << "  anosecurekit help [command]\n";
+	          << "  anosecurekit help [command]\n"
+	          << "  anosecurekit help file-output\n";
 }
 
 std::string_view version_usage()
@@ -1651,20 +1652,6 @@ void run_streaming_file_command(const Options &options, Operation operation)
 	}
 }
 
-class discard_stream_buffer final : public std::streambuf
-{
-protected:
-	std::streamsize xsputn(const char *, std::streamsize count) override
-	{
-		return count;
-	}
-
-	int overflow(int ch) override
-	{
-		return traits_type::not_eof(ch);
-	}
-};
-
 template <typename Options, typename Operation>
 void run_verify_file_command(const Options &options, Operation operation)
 {
@@ -1681,9 +1668,7 @@ void run_verify_file_command(const Options &options, Operation operation)
 		input = &input_file;
 	}
 
-	discard_stream_buffer buffer;
-	std::ostream output(&buffer);
-	operation(*input, output);
+	operation(*input);
 }
 
 wrap_key_options parse_wrap_key_options(int argc, arguments argv)
@@ -1940,18 +1925,21 @@ int run(int argc, char **text, wchar_t **native)
 		if (argc == 1)
 		{
 			print_help();
+			complete_stdout();
 			return 0;
 		}
 
 		if (argc == 2 && (std::string_view(argv[1]) == "help" || std::string_view(argv[1]) == "--help"))
 		{
 			print_help();
+			complete_stdout();
 			return 0;
 		}
 
 		if (argc == 2 && (std::string_view(argv[1]) == "version" || std::string_view(argv[1]) == "--version"))
 		{
 			print_version();
+			complete_stdout();
 			return 0;
 		}
 
@@ -1965,6 +1953,7 @@ int run(int argc, char **text, wchar_t **native)
 			}
 			if (print_command_help(argv[2]))
 			{
+				complete_stdout();
 				return 0;
 			}
 			return fail("unsupported command");
@@ -2205,8 +2194,8 @@ int run(int argc, char **text, wchar_t **native)
 			}
 			else
 			{
-				run_verify_file_command(options, [&](std::istream &input, std::ostream &output) {
-					anosecurekit::open_file(input, output, options.key.bytes(), options.aad);
+				run_verify_file_command(options, [&](std::istream &input) {
+					anosecurekit::verify_file(input, options.key.bytes(), options.aad);
 				});
 			}
 			return 0;
@@ -2248,8 +2237,8 @@ int run(int argc, char **text, wchar_t **native)
 			}
 			else
 			{
-				run_verify_file_command(options, [&](std::istream &input, std::ostream &output) {
-					anosecurekit::open_file_with_password(input, output, options.password.bytes(), options.aad);
+				run_verify_file_command(options, [&](std::istream &input) {
+					anosecurekit::verify_file_with_password(input, options.password.bytes(), options.aad);
 				});
 			}
 			return 0;

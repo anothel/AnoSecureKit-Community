@@ -343,6 +343,7 @@ set(expected_help [=[Usage:
   anosecurekit open-file-password --in <path|-> --out <path|-> (--password-file <path>|--password-fd <n>|--password-prompt) [--aad-text <text>|--aad-hex <hex>] [--verified-stdout]
   anosecurekit verify-file-password --in <path|-> (--password-file <path>|--password-fd <n>|--password-prompt) [--aad-text <text>|--aad-hex <hex>]
   anosecurekit help [command]
+  anosecurekit help file-output
 ]=])
 
 set(expected_version "anosecurekit ${ANOSECUREKIT_EXPECTED_VERSION}\n")
