@@ -259,7 +259,7 @@ private:
 	SealInputFault fault_;
 };
 
-class FileSealInputTest : public testing::TestWithParam<bool>
+class FileStreamTest : public testing::TestWithParam<bool>
 {
 protected:
 	void seal(std::istream &input, std::ostream &output) const
@@ -286,23 +286,104 @@ protected:
 		}
 	}
 
-	void expect_read_failure(std::istream &input, std::ostream &output) const
+	void verify(std::istream &input) const
 	{
-		try
-		{
-			seal(input, output);
-			ADD_FAILURE() << "expected anosecurekit::error";
-		}
-		catch (const anosecurekit::error &ex)
-		{
-			EXPECT_EQ(ex.code(), anosecurekit::error_code::backend_failure);
-			EXPECT_STREQ(ex.what(), "File read failed");
-		}
+		if (GetParam())
+			anosecurekit::verify_file_with_password(input, password_);
+		else
+			anosecurekit::verify_file(input, key_);
 	}
 
 private:
 	const anosecurekit::bytes password_ = bytes_from_text("test password");
 	const anosecurekit::key256 key_ = key_from_seed(0x26);
+};
+
+// Fail only the one-byte trailing-data probe after a complete final tag.
+class FailingEofProbe : public std::stringbuf
+{
+public:
+	explicit FailingEofProbe(const std::string &packet) : std::stringbuf(packet, std::ios::in)
+	{
+	}
+	int probes = 0;
+
+protected:
+	std::streamsize xsgetn(char *data, std::streamsize count) override
+	{
+		if (count == 1 && gptr() == egptr())
+		{
+			++probes;
+			throw SyntheticReadError{};
+		}
+		return std::stringbuf::xsgetn(data, count);
+	}
+};
+
+class LimitedOutput : public std::streambuf
+{
+public:
+	explicit LimitedOutput(std::size_t limit) : limit_(limit)
+	{
+	}
+	std::string accepted;
+	int short_writes = 0;
+	std::size_t last_accepted = 0;
+
+protected:
+	std::streamsize xsputn(const char *data, std::streamsize count) override
+	{
+		const auto requested = static_cast<std::size_t>(count);
+		last_accepted = std::min(limit_ - accepted.size(), requested);
+		accepted.append(data, last_accepted);
+		if (last_accepted < requested)
+		{
+			++short_writes;
+		}
+		return static_cast<std::streamsize>(last_accepted);
+	}
+
+private:
+	const std::size_t limit_;
+};
+
+void expect_stream_failure(auto &&operation, const char *message)
+{
+	try
+	{
+		operation();
+		FAIL() << "expected stream failure";
+	}
+	catch (const anosecurekit::error &ex)
+	{
+		EXPECT_EQ(ex.code(), anosecurekit::error_code::backend_failure);
+		EXPECT_STREQ(ex.what(), message);
+	}
+}
+
+class FileStreamBoundaryTest : public FileStreamTest
+{
+protected:
+	void SetUp() override
+	{
+		std::istringstream plain(payload);
+		std::ostringstream sealed;
+		seal(plain, sealed);
+		packet = sealed.str();
+		ASSERT_GT(packet.size(), payload.size());
+	}
+
+	const std::string payload = std::string(seal_chunk_size, 'p') + "final chunk";
+	std::string packet;
+};
+
+class FileSealInputTest : public FileStreamTest
+{
+protected:
+	void expect_read_failure(std::istream &input, std::ostream &output) const
+	{
+		expect_stream_failure([&] { seal(input, output); }, "File read failed");
+	}
 };
 
 } // namespace
@@ -392,6 +473,105 @@ TEST_P(FileSealInputTest, PreservesCallerEofExceptions)
 }
 
 INSTANTIATE_TEST_SUITE_P(Formats, FileSealInputTest, testing::Bool(), [](const testing::TestParamInfo<bool> &info) {
+	return info.param ? "SKP1" : "SKF1";
+});
+
+TEST_P(FileStreamBoundaryTest, ChecksFinalRecordBeforeDelivery)
+{
+	for (bool verify_only : {false, true})
+	{
+		SCOPED_TRACE(verify_only ? "verify" : "open");
+		std::ostringstream provisional;
+		const auto consume = [&](std::istream &input) {
+			if (verify_only)
+				verify(input);
+			else
+				open(input, provisional);
+		};
+		const auto expected = verify_only ? std::string_view{} : std::string_view(payload).substr(0, seal_chunk_size);
+
+		for (const auto &malformed : {packet + "x", packet.substr(0, packet.size() - 1)})
+		{
+			SCOPED_TRACE(malformed.size());
+			std::istringstream input(malformed);
+			expect_invalid_packet([&] { consume(input); });
+			EXPECT_EQ(provisional.view(), expected);
+			provisional.str("");
+		}
+
+		FailingEofProbe buffer(packet);
+		std::istream failing(&buffer);
+		expect_stream_failure([&] { consume(failing); }, "File read failed");
+		EXPECT_EQ(buffer.probes, 1);
+		EXPECT_TRUE(failing.bad());
+		EXPECT_EQ(provisional.view(), expected);
+
+		// Retry from scratch, never append to the provisional output.
+		std::istringstream clean(packet);
+		std::ostringstream restored;
+		if (verify_only)
+		{
+			ASSERT_NO_THROW(verify(clean));
+		}
+		else
+		{
+			ASSERT_NO_THROW(open(clean, restored));
+			EXPECT_EQ(restored.view(), payload);
+		}
+		EXPECT_TRUE(clean.eof());
+		EXPECT_FALSE(clean.bad());
+	}
+}
+
+TEST_P(FileStreamBoundaryTest, RejectsZeroAndPartialWrites)
+{
+	for (bool sealing : {false, true})
+	{
+		SCOPED_TRACE(sealing ? "seal" : "open");
+		// Stop one byte before completion, inside the last tag or plaintext chunk.
+		const auto size = sealing ? packet.size() : payload.size();
+		for (const auto limit : {std::size_t{0}, size - 1})
+		{
+			SCOPED_TRACE(limit);
+			for (auto mask : {std::ios::goodbit, std::ios::badbit})
+			{
+				SCOPED_TRACE(static_cast<int>(mask));
+				std::istringstream input(sealing ? payload : packet);
+				LimitedOutput buffer(limit);
+				std::ostream output(&buffer);
+				output.exceptions(mask);
+				const auto write = [&] {
+					if (sealing)
+						seal(input, output);
+					else
+						open(input, output);
+				};
+				if (mask == std::ios::goodbit)
+				{
+					expect_stream_failure(write, "File write failed");
+				}
+				else
+				{
+					EXPECT_THROW(write(), std::ios_base::failure);
+				}
+				EXPECT_EQ(output.exceptions(), mask);
+				EXPECT_TRUE(output.bad());
+				EXPECT_EQ(buffer.short_writes, 1);
+				EXPECT_EQ(buffer.accepted.size(), limit);
+				if (limit != 0)
+				{
+					EXPECT_GT(buffer.last_accepted, 0u);
+				}
+				if (!sealing)
+				{
+					EXPECT_EQ(buffer.accepted, std::string_view(payload).substr(0, limit));
+				}
+			}
+		}
+	}
+}
+
+INSTANTIATE_TEST_SUITE_P(Formats, FileStreamBoundaryTest, testing::Bool(), [](const testing::TestParamInfo<bool> &info) {
 	return info.param ? "SKP1" : "SKF1";
 });
 
