@@ -170,6 +170,9 @@ extern "C" FILE *fdopen(int fd, const char *mode)
 }
 extern "C" ssize_t read(int fd, void *data, size_t size)
 {
+	if (!std::strcmp(setting("ASK_IO_FAULT"), "read-after-block") &&
+	    hit("read-after-block", descriptor(fd) && ::lseek(fd, 0, SEEK_CUR) >= 64 * 1024))
+		return -1;
 	if (hit("read", !*setting("ASK_IO_STDIN") && descriptor(fd)))
 		return -1;
 	if (hit("read-eintr", descriptor(fd) || (fd == 0 && *setting("ASK_IO_STDIN"))))

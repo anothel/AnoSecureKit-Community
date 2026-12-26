@@ -10,6 +10,7 @@ import unittest
 
 DRIVER, HOOKS = map(lambda p: str(Path(p).resolve()), sys.argv[1:3])
 del sys.argv[1:3]
+PUBLISHED_CLEANUP_ERROR = b"output file created but temporary file cleanup failed\n"
 
 
 class FileIoFaults(unittest.TestCase):
@@ -91,13 +92,15 @@ class FileIoFaults(unittest.TestCase):
                     self.assertEqual(result.returncode, expected, result.stderr)
                     self.assertEqual(result.stdout, b"")
                     if not success:
+                        if fault not in ("unlink", "unlink-persistent"):
+                            self.assertNotEqual(result.stderr, PUBLISHED_CLEANUP_ERROR)
                         self.assertIn(result.stderr, {
                             b"File open failed\n", b"File read failed\n",
                             b"File write failed\n", b"File rename failed\n",
                             b"Directory open failed\n", b"Directory sync failed\n",
                             b"Temporary file removal failed\n",
                             b"Output file already exists\n",
-                            b"failed to write output file\n",
+                            b"failed to write output file\n", PUBLISHED_CLEANUP_ERROR,
                             b"failed to open output file\n",
                             b"failed to open input file\n",
                             b"failed to read input file\n",
@@ -125,8 +128,10 @@ class FileIoFaults(unittest.TestCase):
                             self.assertEqual(check.returncode, 0, check.stderr)
                             self.assertEqual(verified.read_bytes(), self.input.read_bytes())
 
-                    if fault in ("unlink", "unlink-persistent") and "keygen" not in args:
-                        message = (b"failed to write output file\n" if kind == "cli"
+                    if fault == "link" and kind == "cli":
+                        self.assertEqual(result.stderr, b"failed to write output file\n")
+                    elif fault in ("unlink", "unlink-persistent"):
+                        message = (PUBLISHED_CLEANUP_ERROR if kind == "cli"
                                    else b"Temporary file removal failed\n")
                         self.assertEqual(result.stderr, message)
                         self.check_published_retry(kind, args, temps)
@@ -161,6 +166,8 @@ class FileIoFaults(unittest.TestCase):
                 check = self.run_process([mode, fresh, restored, "unused"])
                 self.assertEqual((check.returncode, check.stdout, check.stderr), (0, b"", b""))
                 self.assertEqual(restored.read_bytes(), self.input.read_bytes())
+            elif command == "keygen":
+                self.assertEqual(len(bytes.fromhex(fresh.read_text().strip())), 32)
             else:
                 self.assertEqual(fresh.read_bytes(), published)
             self.assertEqual(set(Path(directory).iterdir()),
@@ -170,6 +177,26 @@ class FileIoFaults(unittest.TestCase):
             self.assertTrue(os.path.samestat(before, temp.lstat()))
         self.assertTrue(os.path.samestat(before, self.output.lstat()))
         self.assertEqual(self.output.read_bytes(), published)
+
+    def test_general_input_failure_after_block(self):
+        self.input.write_bytes(bytes(range(256)) * 512)
+        args = ["cli", "encrypt", "--in", self.input, "--key-hex", self.key, "--out", self.output]
+        for existing in (False, True):
+            with self.subTest(existing=existing):
+                self.clean()
+                if existing:
+                    self.output.write_bytes(b"sentinel")
+                    before = self.output.stat()
+                result = self.run_process(args, "read-after-block")
+                self.assertTrue(self.marker.exists(), result.stderr)
+                self.assertEqual((result.returncode, result.stdout, result.stderr),
+                                 (1, b"", b"failed to read input file\n"))
+                self.assertEqual(list(self.root.glob("output.anosecurekit.*.tmp")), [])
+                if existing:
+                    self.assertTrue(os.path.samestat(before, self.output.lstat()))
+                    self.assertEqual(self.output.read_bytes(), b"sentinel")
+                else:
+                    self.assertFalse(os.path.lexists(self.output))
 
     def test_verified_stdout_staging_faults(self):
         payload = self.input.read_bytes()
