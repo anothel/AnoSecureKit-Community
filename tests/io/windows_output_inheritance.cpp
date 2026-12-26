@@ -8,15 +8,18 @@
 #include <windows.h>
 
 #include <array>
+#include <cwchar>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <locale>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 
 #include "../../src/file_detail.hpp"
 #include "anosecurekit/error.hpp"
+#include "anosecurekit/file.hpp"
 
 #if defined(ANOSECUREKIT_SHARED)
 // The DLL hides file_io internals. Its test-only copy needs these two
@@ -97,6 +100,139 @@ bool check_commit_collision()
 	}
 	// TempOutput performs the caller's discard/remove sequence from file.cpp.
 	return !fs::exists(staged_path) && !fs::exists(destination);
+}
+
+// A path overload opens its temporary output before reading the input.
+// Interleave a competing publisher on that read, with no sleeps or polling.
+// This identity facet is scoped to the single-threaded test process.
+class PublishOnRead final : public std::codecvt<char, char, std::mbstate_t>
+{
+public:
+	explicit PublishOnRead(const fs::path &root) : root_(root)
+	{
+	}
+	mutable fs::path observed;
+
+protected:
+	bool do_always_noconv() const noexcept override
+	{
+		return false;
+	}
+
+	result do_in(std::mbstate_t &, const char *from, const char *end, const char *&next, char *to, char *limit, char *&to_next) const override
+	{
+		if (observed.empty() && from != end)
+		{
+			for (const auto &entry : fs::directory_iterator(root_))
+			{
+				const auto name = entry.path().filename().wstring();
+				if (name.starts_with(L"out.anosecurekit.") && name.ends_with(L".tmp"))
+				{
+					observed = entry.path();
+					fs::create_hard_link(root_ / "winner", root_ / "out");
+					break;
+				}
+			}
+		}
+		next = from;
+		to_next = to;
+		while (next != end && to_next != limit)
+		{
+			*to_next++ = *next++;
+		}
+		return next == end ? ok : partial;
+	}
+
+private:
+	const fs::path root_;
+};
+
+struct ScopedLocale
+{
+	std::locale previous;
+	~ScopedLocale()
+	{
+		std::locale::global(previous);
+	}
+};
+
+bool check_public_collision()
+{
+	TempOutput winner;
+	winner.file.write(std::array{std::byte{'W'}});
+	winner.file.close();
+	auto root = winner.file.path();
+	root += L".race";
+	if (!fs::create_directory(root))
+		return false;
+	struct Cleanup
+	{
+		const fs::path &root;
+		~Cleanup()
+		{
+			std::error_code ec;
+			fs::remove_all(root, ec);
+		}
+	} cleanup{root};
+
+	fs::create_hard_link(winner.file.path(), root / "winner");
+	const auto input = root / "plain";
+	std::ofstream(input, std::ios::binary).put('P');
+	const auto contains = [](const fs::path &path, char expected) {
+		return fs::file_size(path) == 1 && std::ifstream(path, std::ios::binary).get() == expected;
+	};
+	if (!contains(input, 'P'))
+		return false;
+	const auto sealed = root / "sealed";
+	const auto destination = root / "out";
+	const anosecurekit::key256 key{};
+	constexpr std::array password{std::byte{'p'}};
+	for (bool use_password : {false, true})
+	{
+		const auto seal = [&](const fs::path &target) {
+			if (use_password)
+				anosecurekit::seal_file_with_password(input, target, password);
+			else
+				anosecurekit::seal_file(input, target, key);
+		};
+		const auto open = [&](const fs::path &target) {
+			if (use_password)
+				anosecurekit::open_file_with_password(sealed, target, password);
+			else
+				anosecurekit::open_file(sealed, target, key);
+		};
+		seal(sealed);
+		for (bool restoring : {false, true})
+		{
+			auto *probe = new PublishOnRead(root);
+			const std::locale instrumented(std::locale(), probe);
+			try
+			{
+				ScopedLocale guard{std::locale::global(instrumented)};
+				if (restoring)
+					open(destination);
+				else
+					seal(destination);
+				return false;
+			}
+			catch (const anosecurekit::error &e)
+			{
+				if (e.code() != anosecurekit::error_code::invalid_input ||
+				    std::string_view(e.what()) != "Output file already exists")
+					return false;
+			}
+			if (probe->observed.empty() || fs::exists(probe->observed) ||
+			    !fs::equivalent(destination, winner.file.path()) ||
+			    !contains(destination, 'W') ||
+			    !fs::remove(destination))
+				return false;
+		}
+		open(destination);
+		if (!contains(destination, 'P') ||
+		    !fs::remove(destination) || !fs::remove(sealed))
+			return false;
+	}
+	return fs::remove(root / "winner") && fs::remove(input) && fs::remove(root);
 }
 
 // A live writer prevents a share-zero open, even when it allows other
@@ -187,6 +323,11 @@ int wmain(int argc, wchar_t **argv)
 	{
 		std::cerr << "SDK commit collision check failed\n";
 		return 13;
+	}
+	if (!check_public_collision())
+	{
+		std::cerr << "Public SDK collision check failed\n";
+		return 14;
 	}
 	return run_parent();
 }
