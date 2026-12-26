@@ -90,6 +90,13 @@ an existing destination but cannot enforce directory policy. For verified
 stdout, select a trusted staging filesystem and control the process's
 `TMPDIR` independently of request data.
 
+For example, a service that verifies a file on behalf of a requester should
+resolve the file and key from resources that requester may use together.
+Authorize the verification result itself, even when no plaintext is returned.
+A request to verify a file does not authorize restoring it to a pipe. Before
+starting a restore, check who controls the receiving process and where it can
+publish the result. Do not let a request select a more privileged receiver.
+
 ## File Output Safety
 
 Path-based `open_file` and `open_file_with_password` refuse to overwrite an
