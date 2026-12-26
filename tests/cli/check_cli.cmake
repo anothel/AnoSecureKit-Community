@@ -882,6 +882,21 @@ run_cli_failure("File authentication failed\n" verify-file-password --in "${pass
 run_cli_failure("unsupported password file option\n" verify-file-password --in "${password_sealed}" --password-file "${password_file}" --out "${password_verify_output_probe}")
 assert_file_absent("${password_verify_output_probe}")
 
+# Flags consume no value. A flag-looking token in a value position is still data.
+foreach(trailing IN ITEMS --in --out --key-hex --key-file --aad-text --aad-hex)
+  run_cli_failure("${expected_open_file_help}" open-file --in "${sealed_file}" --out - --verified-stdout ${trailing})
+endforeach()
+foreach(trailing IN ITEMS --in --out --password-file --password-fd --aad-text --aad-hex)
+  run_cli_failure("missing option value\n" open-file-password --verified-stdout --in "${password_sealed}" --out - ${trailing})
+endforeach()
+run_cli_failure("duplicate option: --verified-stdout\n" open-file --verified-stdout --in "${sealed_file}" --out - --verified-stdout)
+run_cli_failure("duplicate option: --verified-stdout\n" open-file-password --verified-stdout --out - --verified-stdout)
+run_cli_failure("conflicting password sources\n" seal-file-password --password-prompt --in "${plain_file}" --password-prompt)
+run_cli_failure("invalid --confirm-password combination\n" seal-file-password --confirm-password --password-prompt --confirm-password)
+run_cli_failure("missing option value\n" seal-file-password --password-prompt --confirm-password --out)
+run_cli_failure("File authentication failed\n" verify-file --in "${sealed_file}" --aad-text --verified-stdout --key-hex "${file_key}")
+run_cli_failure("File authentication failed\n" verify-file-password --password-file "${password_file}" --aad-text --password-prompt --in "${password_sealed}")
+
 run_cli_no_stdout(seal-file-password --in "${plain_file}" --out "${password_aad_sealed}" --password-file "${password_file}" --aad-text record:v1)
 run_cli_no_stdout(open-file-password --in "${password_aad_sealed}" --out "${password_aad_opened}" --password-file "${password_file}" --aad-text record:v1)
 file(READ "${password_aad_opened}" password_aad_opened_text)
