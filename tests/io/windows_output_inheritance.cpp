@@ -7,12 +7,16 @@
 #endif
 #include <windows.h>
 
+#include <array>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 #include "../../src/file_detail.hpp"
+#include "anosecurekit/error.hpp"
 
 #if defined(ANOSECUREKIT_SHARED)
 // The DLL hides file_io internals. Its test-only copy needs these two
@@ -45,6 +49,55 @@ struct TempOutput
 		anosecurekit::detail::remove_quietly(file.path());
 	}
 };
+
+bool check_commit_collision()
+{
+	TempOutput winner;
+	winner.file.write(std::array{std::byte{'W'}});
+	winner.file.close();
+	auto destination = winner.file.path();
+	destination += L".out";
+	anosecurekit::detail::ensure_output_does_not_exist(destination);
+	fs::path staged_path;
+	{
+		TempOutput staged{anosecurekit::detail::open_unique_temp_output(destination)};
+		staged_path = staged.file.path();
+		staged.file.write(std::array{std::byte{'S'}});
+		staged.file.flush();
+		staged.file.close();
+
+		// Interleave a competing publication after the SDK precheck, without
+		// timing a thread. The original link witnesses identity and contents.
+		fs::create_hard_link(winner.file.path(), destination);
+		struct LinkGuard
+		{
+			const fs::path &path;
+			~LinkGuard()
+			{
+				anosecurekit::detail::remove_quietly(path);
+			}
+		} guard{destination};
+		try
+		{
+			anosecurekit::detail::commit_temp_file(staged_path, destination);
+			return false;
+		}
+		catch (const anosecurekit::error &e)
+		{
+			if (e.code() != anosecurekit::error_code::invalid_input || std::string_view(e.what()) != "Output file already exists")
+			{
+				return false;
+			}
+		}
+		if (!fs::equivalent(destination, winner.file.path()) || fs::file_size(destination) != 1 ||
+		    std::ifstream(destination, std::ios::binary).get() != 'W')
+		{
+			return false;
+		}
+	}
+	// TempOutput performs the caller's discard/remove sequence from file.cpp.
+	return !fs::exists(staged_path) && !fs::exists(destination);
+}
 
 // A live writer prevents a share-zero open, even when it allows other
 // writers. Only an actual sharing violation counts as a positive control.
@@ -126,5 +179,14 @@ int wmain(int argc, wchar_t **argv)
 		}
 		return exclusive_open(argv[2]) == ERROR_SUCCESS ? 0 : 11;
 	}
-	return argc == 1 ? run_parent() : 12;
+	if (argc != 1)
+	{
+		return 12;
+	}
+	if (!check_commit_collision())
+	{
+		std::cerr << "SDK commit collision check failed\n";
+		return 13;
+	}
+	return run_parent();
 }
