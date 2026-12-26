@@ -125,17 +125,23 @@ class FileIoFaults(unittest.TestCase):
                             self.assertEqual(check.returncode, 0, check.stderr)
                             self.assertEqual(verified.read_bytes(), self.input.read_bytes())
 
-                    if fault in ("directory-open", "directory-sync", "directory-close"):
-                        self.check_published_retry(kind, args, fault, result)
+                    if fault in ("unlink", "unlink-persistent") and "keygen" not in args:
+                        message = (b"failed to write output file\n" if kind == "cli"
+                                   else b"Temporary file removal failed\n")
+                        self.assertEqual(result.stderr, message)
+                        self.check_published_retry(kind, args, temps)
+                    elif fault in ("directory-open", "directory-sync", "directory-close"):
+                        message = (b"Directory open failed\n" if fault == "directory-open"
+                                   else b"Directory sync failed\n")
+                        self.assertEqual(result.stderr, message)
+                        self.check_published_retry(kind, args, temps)
 
-    def check_published_retry(self, kind, args, fault, result):
-        # The link is visible even though persistence was not confirmed.
-        message = (b"Directory open failed\n" if fault == "directory-open"
-                   else b"Directory sync failed\n")
-        self.assertEqual(result.stderr, message)
+    def check_published_retry(self, kind, args, temps):
         before = self.output.stat()
         self.assertTrue(stat.S_ISREG(self.output.lstat().st_mode))
-        self.assertEqual(before.st_nlink, 1)
+        self.assertEqual(before.st_nlink, 1 + len(temps))
+        for temp in temps:
+            self.assertTrue(os.path.samestat(before, temp.lstat()))
         self.assertEqual(stat.S_IMODE(before.st_mode), 0o600)
         published = self.output.read_bytes()
         with tempfile.TemporaryDirectory(dir=self.root) as directory:
@@ -144,7 +150,7 @@ class FileIoFaults(unittest.TestCase):
             collision = self.run_process(args)
             self.assertEqual((collision.returncode, collision.stdout, collision.stderr),
                              (5 if kind == "library" else 1, b"", b"Output file already exists\n"))
-            self.assertEqual(list(self.root.glob("output.anosecurekit.*.tmp")), [])
+            self.assertEqual(list(self.root.glob("output.anosecurekit.*.tmp")), temps)
 
             retry = self.run_process([fresh if arg == self.output else arg for arg in args])
             self.assertEqual((retry.returncode, retry.stdout, retry.stderr), (0, b"", b""))
@@ -159,6 +165,9 @@ class FileIoFaults(unittest.TestCase):
                 self.assertEqual(fresh.read_bytes(), published)
             self.assertEqual(set(Path(directory).iterdir()),
                              {fresh, restored} if command.startswith("seal") else {fresh})
+        self.assertEqual(list(self.root.glob("output.anosecurekit.*.tmp")), temps)
+        for temp in temps:
+            self.assertTrue(os.path.samestat(before, temp.lstat()))
         self.assertTrue(os.path.samestat(before, self.output.lstat()))
         self.assertEqual(self.output.read_bytes(), published)
 

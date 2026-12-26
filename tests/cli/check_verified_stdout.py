@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 CLI = str(Path(sys.argv.pop(1)).resolve())
@@ -78,6 +79,39 @@ class VerifiedStdout(unittest.TestCase):
         self.assertEqual(self.target.read_bytes(), b"untouched")
         if LINUX:
             self.assertTrue(self.link.is_symlink())
+
+    def test_restore_preserves_hard_link_created_before_commit(self):
+        for suffix in self.credentials:
+            with self.subTest(suffix=suffix), tempfile.TemporaryDirectory(dir=self.root) as directory:
+                output = Path(directory) / "restored"
+                packet = self.packets[suffix, 1].read_bytes()
+                args = self.open_args(suffix, "-", output)
+                with subprocess.Popen([CLI, *map(str, args)], stdin=subprocess.PIPE,
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+                    try:
+                        # Withhold stdin until the CLI has opened its temporary output.
+                        deadline = time.monotonic() + 10
+                        while not list(output.parent.glob("restored.anosecurekit.*.tmp")):
+                            self.assertIsNone(child.poll())
+                            self.assertLess(time.monotonic(), deadline, "no temporary output")
+                            time.sleep(0.01)
+                        os.link(self.target, output)
+                        stdout, stderr = child.communicate(packet, timeout=20)
+                    finally:
+                        if child.poll() is None:
+                            child.kill()
+                    self.assertEqual((child.returncode, stdout, stderr),
+                                     (1, b"", b"Output file already exists" + os.linesep.encode()))
+                self.assertTrue(output.samefile(self.target))
+                self.assertEqual(output.read_bytes(), b"untouched")
+
+                # A path input uses the SDK instead of the CLI stream writer.
+                self.assert_clean_failure(
+                    self.cli(self.open_args(suffix, self.packets[suffix, 1], output)),
+                    b"Output file already exists" + os.linesep.encode())
+                self.assertTrue(output.samefile(self.target))
+                self.assertEqual(output.read_bytes(), b"untouched")
+                self.assertEqual(list(output.parent.iterdir()), [output])
 
     @unittest.skipUnless(LINUX, "Linux anonymous staging")
     def test_exact_file_and_stdin_round_trips(self):
