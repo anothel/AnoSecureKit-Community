@@ -446,27 +446,22 @@ anosecurekit::bytes read_file(const std::filesystem::path &path)
 		throw std::runtime_error("failed to open input file");
 	}
 
-	std::string data;
-	try
-	{
-		data.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-	}
-	catch (const std::ios_base::failure &)
-	{
-		throw std::runtime_error("failed to read input file");
-	}
-	if (!in.good() && !in.eof())
-	{
-		throw std::runtime_error("failed to read input file");
-	}
-
 	anosecurekit::bytes bytes;
-	bytes.reserve(data.size());
-	for (const unsigned char ch : data)
+	std::array<char, 64 * 1024> buffer;
+	for (;;)
 	{
-		bytes.push_back(static_cast<std::byte>(ch));
+		in.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
+		if (in.bad() || (in.fail() && !in.eof()))
+		{
+			throw std::runtime_error("failed to read input file");
+		}
+		const auto block = std::as_bytes(std::span(buffer).first(static_cast<std::size_t>(in.gcount())));
+		bytes.insert(bytes.end(), block.begin(), block.end());
+		if (in.eof())
+		{
+			return bytes;
+		}
 	}
-	return bytes;
 }
 
 secret_buffer<> read_credential_file(const std::filesystem::path &path)

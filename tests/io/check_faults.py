@@ -178,6 +178,26 @@ class FileIoFaults(unittest.TestCase):
         self.assertTrue(os.path.samestat(before, self.output.lstat()))
         self.assertEqual(self.output.read_bytes(), published)
 
+    def test_general_input_failure_after_block(self):
+        self.input.write_bytes(bytes(range(256)) * 512)
+        args = ["cli", "encrypt", "--in", self.input, "--key-hex", self.key, "--out", self.output]
+        for existing in (False, True):
+            with self.subTest(existing=existing):
+                self.clean()
+                if existing:
+                    self.output.write_bytes(b"sentinel")
+                    before = self.output.stat()
+                result = self.run_process(args, "read-after-block")
+                self.assertTrue(self.marker.exists(), result.stderr)
+                self.assertEqual((result.returncode, result.stdout, result.stderr),
+                                 (1, b"", b"failed to read input file\n"))
+                self.assertEqual(list(self.root.glob("output.anosecurekit.*.tmp")), [])
+                if existing:
+                    self.assertTrue(os.path.samestat(before, self.output.lstat()))
+                    self.assertEqual(self.output.read_bytes(), b"sentinel")
+                else:
+                    self.assertFalse(os.path.lexists(self.output))
+
     def test_verified_stdout_staging_faults(self):
         payload = self.input.read_bytes()
         expectations = {
