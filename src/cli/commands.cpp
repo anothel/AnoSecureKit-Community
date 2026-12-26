@@ -1459,7 +1459,7 @@ void commit_output_file(const std::filesystem::path &temp_path, const std::files
 		(void)std::filesystem::remove(temp_path, ec);
 		if (ec)
 		{
-			throw std::runtime_error("failed to write output file");
+			throw std::runtime_error("output file created but temporary file cleanup failed");
 		}
 		return;
 	}
