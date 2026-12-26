@@ -125,6 +125,43 @@ class FileIoFaults(unittest.TestCase):
                             self.assertEqual(check.returncode, 0, check.stderr)
                             self.assertEqual(verified.read_bytes(), self.input.read_bytes())
 
+                    if fault in ("directory-open", "directory-sync", "directory-close"):
+                        self.check_published_retry(kind, args, fault, result)
+
+    def check_published_retry(self, kind, args, fault, result):
+        # The link is visible even though persistence was not confirmed.
+        message = (b"Directory open failed\n" if fault == "directory-open"
+                   else b"Directory sync failed\n")
+        self.assertEqual(result.stderr, message)
+        before = self.output.stat()
+        self.assertTrue(stat.S_ISREG(self.output.lstat().st_mode))
+        self.assertEqual(before.st_nlink, 1)
+        self.assertEqual(stat.S_IMODE(before.st_mode), 0o600)
+        published = self.output.read_bytes()
+        with tempfile.TemporaryDirectory(dir=self.root) as directory:
+            fresh = Path(directory) / "fresh"
+            restored = Path(directory) / "restored"
+            collision = self.run_process(args)
+            self.assertEqual((collision.returncode, collision.stdout, collision.stderr),
+                             (5 if kind == "library" else 1, b"", b"Output file already exists\n"))
+            self.assertEqual(list(self.root.glob("output.anosecurekit.*.tmp")), [])
+
+            retry = self.run_process([fresh if arg == self.output else arg for arg in args])
+            self.assertEqual((retry.returncode, retry.stdout, retry.stderr), (0, b"", b""))
+            command = args[0] if kind == "library" else args[1]
+            if command.startswith("seal"):
+                # Sealing is randomized. Compare recovered plaintext, not packets.
+                mode = "open-password" if command.endswith("-password") else "open"
+                check = self.run_process([mode, fresh, restored, "unused"])
+                self.assertEqual((check.returncode, check.stdout, check.stderr), (0, b"", b""))
+                self.assertEqual(restored.read_bytes(), self.input.read_bytes())
+            else:
+                self.assertEqual(fresh.read_bytes(), published)
+            self.assertEqual(set(Path(directory).iterdir()),
+                             {fresh, restored} if command.startswith("seal") else {fresh})
+        self.assertTrue(os.path.samestat(before, self.output.lstat()))
+        self.assertEqual(self.output.read_bytes(), published)
+
     def test_verified_stdout_staging_faults(self):
         payload = self.input.read_bytes()
         expectations = {
