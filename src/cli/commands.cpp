@@ -359,6 +359,8 @@ void print_file_output_help()
 --out <path>
   Choose a new file in a private directory. The CLI refuses to overwrite
   an existing file and publishes the result only after authentication.
+  If cleanup fails, the restored file may already exist. Check the
+  destination before retrying. Use a new path if you need to retry.
 
 --out -
   Plaintext may arrive before the entire file has been authenticated.
