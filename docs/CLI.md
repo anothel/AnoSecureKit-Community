@@ -225,6 +225,15 @@ streamed plaintext privately and treat it as provisional until the whole input
 has authenticated and the producer and consumer have both completed successfully.
 Discard staged output on failure or cancellation.
 
+For a pipeline such as restore → gzip → tar, check each process separately.
+A decompressor can emit a complete archive and then report an error. A
+successful extraction alone cannot authorize publication. Before starting,
+confirm that the requester may use the selected input and key together and
+that each receiver may see the plaintext. Keep extraction private until all
+stages succeed, then publish without replacing an existing destination.
+These checks also apply with `--verified-stdout`. Only extract archives
+from trusted sources using an appropriate isolation policy.
+
 Verified stdout requires Linux and a filesystem with `O_TMPFILE` support
 in `TMPDIR` (default `/tmp`), with space for the restored plaintext. The CLI
 uses an anonymous, private staging file and fails closed if it cannot create
