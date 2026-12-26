@@ -950,6 +950,15 @@ void parse_verified_stdout(bool &enabled, bool is_open_command)
 	enabled = true;
 }
 
+// Only value-taking options advance the cursor again. Preserve the original
+// argument index for native paths and deferred password input.
+int take_file_value_index(int &next, int argc, std::string_view missing_value_error)
+{
+	if (next >= argc)
+		throw std::runtime_error(std::string(missing_value_error));
+	return next++;
+}
+
 file_command_options parse_file_command_options(int argc, arguments argv)
 {
 	const std::string_view command = argv[1];
@@ -960,16 +969,16 @@ file_command_options parse_file_command_options(int argc, arguments argv)
 	}
 
 	file_command_options options;
-	for (int index = 2; index < argc; ++index)
+	int next = 2;
+	while (next < argc)
 	{
-		const std::string_view option = argv[index];
+		const std::string_view option = argv[next++];
 		if (option == "--verified-stdout")
 		{
 			parse_verified_stdout(options.verified_stdout, command == "open-file");
 			continue;
 		}
-		if (++index == argc)
-			throw std::runtime_error(std::string(file_command_usage(command)));
+		const int index = take_file_value_index(next, argc, file_command_usage(command));
 		const std::string_view value = argv[index];
 
 		if (option == "--in")
@@ -1042,9 +1051,10 @@ password_file_command_options parse_password_file_command_options(int argc, argu
 	// A file needs the original native path, while a descriptor uses the text argument.
 	std::string_view source;
 	int source_index = 0;
-	for (int index = 2; index < argc; ++index)
+	int next = 2;
+	while (next < argc)
 	{
-		const std::string_view option = argv[index];
+		const std::string_view option = argv[next++];
 		if (option == "--verified-stdout")
 		{
 			parse_verified_stdout(options.verified_stdout, command == "open-file-password");
@@ -1065,8 +1075,7 @@ password_file_command_options parse_password_file_command_options(int argc, argu
 			options.has_password = true;
 			continue;
 		}
-		if (++index == argc)
-			throw std::runtime_error("missing option value");
+		const int index = take_file_value_index(next, argc, "missing option value");
 		const std::string_view value = argv[index];
 
 		if (option == "--in")
