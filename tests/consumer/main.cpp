@@ -11,6 +11,10 @@
 #include <string_view>
 #include <utility>
 
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
+
 #include "anosecurekit/anosecurekit.hpp"
 
 namespace
@@ -186,17 +190,20 @@ int main()
 	const auto unwrapped_key = anosecurekit::unwrap_key(wrapped_key, key, aad);
 	const std::string token = anosecurekit::random_token(32);
 
-	const auto plain_path = std::filesystem::temp_directory_path() / "anosecurekit-consumer-plain.bin";
-	const auto sealed_path = std::filesystem::temp_directory_path() / "anosecurekit-consumer-sealed.skf";
-	const auto opened_path = std::filesystem::temp_directory_path() / "anosecurekit-consumer-opened.bin";
-	const auto password_sealed_path = std::filesystem::temp_directory_path() / "anosecurekit-consumer-password-sealed.skp";
-	const auto password_opened_path = std::filesystem::temp_directory_path() / "anosecurekit-consumer-password-opened.bin";
+	// Claim a fresh directory before touching any fixtures, even for concurrent consumers.
+	const auto work = std::filesystem::temp_directory_path() / ("anosecurekit-consumer-" + token);
+#ifdef _WIN32
+	if (!std::filesystem::create_directory(work))
+#else
+	if (::mkdir(work.c_str(), 0700) != 0)
+#endif
+		return 1;
+	const auto plain_path = work / "plain.bin";
+	const auto sealed_path = work / "sealed.skf";
+	const auto opened_path = work / "opened.bin";
+	const auto password_sealed_path = work / "password-sealed.skp";
+	const auto password_opened_path = work / "password-opened.bin";
 	const auto password = ascii_bytes("AnoSecureKit consumer password");
-	std::filesystem::remove(plain_path);
-	std::filesystem::remove(sealed_path);
-	std::filesystem::remove(opened_path);
-	std::filesystem::remove(password_sealed_path);
-	std::filesystem::remove(password_opened_path);
 
 	write_file(plain_path, plaintext);
 	anosecurekit::seal_file(plain_path, sealed_path, key, aad);
@@ -237,6 +244,7 @@ int main()
 	std::filesystem::remove(opened_path);
 	std::filesystem::remove(password_sealed_path);
 	std::filesystem::remove(password_opened_path);
+	std::filesystem::remove(work);
 
 	const bool utility_api_ok = from_base64url == plaintext &&
 	                            anosecurekit::hex_encode(digest) ==
