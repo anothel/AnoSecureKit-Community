@@ -30,10 +30,14 @@ if '--worker' not in sys.argv:
         raise SystemExit('isolated Windows console regression timed out')
     # Do not forward unexpected child diagnostics that might contain test input.
     if worker.returncode:
-        # Worker emits only numeric progress markers; discard traceback contents.
+        # Only forward complete, known progress markers. Never echo traceback text.
         import re
-        markers = re.findall(rb'console-stage [0-9]+ [a-z]+', diagnostics)
-        detail = markers[-1].decode() if markers else 'worker setup'
+        marker = re.compile(
+            rb'console-stage (?:[1-9]|[12][0-9]|30) '
+            rb'(?:setup|inject|wait|result|screen|done|confirmation|first|second|confirmed|'
+            rb'firstinject|secondprompt|secondmode|cp949|utf-8)')
+        detail = next((line.decode('ascii') for line in reversed(diagnostics.splitlines())
+                       if marker.fullmatch(line)), 'worker setup')
         raise SystemExit('isolated Windows console regression failed: ' + detail)
     require_pages = (b'cp949', b'utf-8')
     if not all(page in diagnostics for page in require_pages):
@@ -238,10 +242,20 @@ with tempfile.TemporaryDirectory() as tmp:
                 if broken:
                     child.stderr.close()
                     child.stderr = None
-                inject(first)
+                # No additional console or pipe I/O during a successful handshake.
+                failed_step = 'firstinject'
+                try:
+                    inject(first)
+                    if second is not None:
+                        failed_step = 'secondprompt'
+                        wait_marker(child, b'\r\nConfirm password: ')
+                        failed_step = 'secondmode'
+                        require(mode() == (saved & ~7))
+                except Exception:
+                    if case_number == 22:
+                        stage(failed_step)
+                    raise
                 if second is not None:
-                    wait_marker(child, b'\r\nConfirm password: ')
-                    require(mode() == (saved & ~7))
                     stage('second')
                     inject(second)
             stdout, stderr = child.communicate(timeout=20)
