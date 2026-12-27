@@ -151,6 +151,20 @@ class Receiver(unittest.TestCase):
             self.assertEqual(output.read_bytes(), DATA)
             self.assertEqual(plain.read_bytes(), DATA)
 
+    @staticmethod
+    def stop_receiver(proc):
+        # The receiver blocks SIGTERM. Bound teardown even if its CLI stalls.
+        try:
+            if proc.returncode is None:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                proc.wait(timeout=5)
+        finally:
+            proc.stdout.close()
+            proc.stderr.close()
+
     def test_competing_publishers(self):
         # Keep both receivers staging until both CLIs have opened their inputs.
         with tempfile.TemporaryDirectory() as name, ExitStack() as stack:
@@ -165,11 +179,11 @@ class Receiver(unittest.TestCase):
                 subprocess.run([CLI, "seal-file", "--in", plain, "--out", sealed,
                                 "--key-file", key], check=True, timeout=30)
                 os.mkfifo(pipe)
-                proc = stack.enter_context(subprocess.Popen(
+                proc = subprocess.Popen(
                     [sys.executable, APP, "--cli", CLI, "--input", pipe,
                      "--output", output, "--key-file", key],
-                    stdout=subprocess.PIPE, stderr=subprocess.PIPE))
-                stack.callback(proc.terminate)
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+                stack.callback(self.stop_receiver, proc)
                 readers.append(proc)
                 deadline = time.monotonic() + 10
                 while True:
