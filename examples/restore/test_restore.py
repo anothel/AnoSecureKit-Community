@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Run with python3 test_restore.py /absolute/path/to/anosecurekit."""
+from contextlib import ExitStack
+import errno
 import os
 from pathlib import Path
 import select
@@ -148,6 +150,65 @@ class Receiver(unittest.TestCase):
             run(command, 0)
             self.assertEqual(output.read_bytes(), DATA)
             self.assertEqual(plain.read_bytes(), DATA)
+
+    @staticmethod
+    def stop_receiver(proc):
+        # The receiver blocks SIGTERM. Bound teardown even if its CLI stalls.
+        try:
+            if proc.returncode is None:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                proc.wait(timeout=5)
+        finally:
+            proc.stdout.close()
+            proc.stderr.close()
+
+    def test_competing_publishers(self):
+        # Keep both receivers staging until both CLIs have opened their inputs.
+        with tempfile.TemporaryDirectory() as name, ExitStack() as stack:
+            root = Path(name)
+            key, output = root / "key", root / "result"
+            key.write_bytes(b"01" * 32)
+            payloads = [b"first", b"second"]
+            readers, writers = [], []
+            for i, data in enumerate(payloads):
+                plain, sealed, pipe = (root / (s + str(i)) for s in ("plain", "sealed", "pipe"))
+                plain.write_bytes(data)
+                subprocess.run([CLI, "seal-file", "--in", plain, "--out", sealed,
+                                "--key-file", key], check=True, timeout=30)
+                os.mkfifo(pipe)
+                proc = subprocess.Popen(
+                    [sys.executable, APP, "--cli", CLI, "--input", pipe,
+                     "--output", output, "--key-file", key],
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+                stack.callback(self.stop_receiver, proc)
+                readers.append(proc)
+                deadline = time.monotonic() + 10
+                while True:
+                    try:
+                        fd = os.open(pipe, os.O_WRONLY | os.O_NONBLOCK)
+                        break
+                    except OSError as exc:
+                        if exc.errno != errno.ENXIO:
+                            raise
+                        self.assertIsNone(proc.poll())
+                        self.assertLess(time.monotonic(), deadline)
+                        time.sleep(0.01)
+                writers.append((stack.enter_context(os.fdopen(fd, "wb", buffering=0)),
+                                sealed.read_bytes()))
+            expected = set(root.iterdir())
+            self.assertFalse(output.exists())
+            for writer, blob in writers:
+                self.assertEqual(writer.write(blob), len(blob))
+                writer.close()
+            results = [p.communicate(timeout=15) for p in readers]
+            codes = [p.returncode for p in readers]
+            self.assertCountEqual(codes, [0, 1])
+            self.assertIn(b"destination exists", results[codes.index(1)][1])
+            self.assertEqual(output.read_bytes(), payloads[codes.index(0)])
+            self.assertEqual(set(root.iterdir()), expected | {output})
 
     def test_skf1(self):
         self.exercise(False)
