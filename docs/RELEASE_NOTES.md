@@ -4,10 +4,25 @@
 
 ## v0.4.1
 
-This section tracks unpublished source version 0.4.1. It does not select the
-next release version or authorize publication. PRs #1–#5 are merged on main;
-there is no new release evidence or provenance implied by local package staging.
-A maintainer must choose the version and review the matching section before tagging.
+This section tracks unpublished source version 0.4.1. A maintainer must choose
+the release version and review the matching section before tagging.
+
+### File protection and recovery
+
+- When using `seal-file-password --password-prompt`, add `--confirm-password`
+  to check a second entry on Linux terminals and Windows consoles.
+  Wait for each prompt before typing.
+- The Windows CLI reads file paths from the wide command line, including
+  paths to key and password files. Text and AAD arguments still use the
+  process encoding.
+- Run `anosecurekit help file-output` to compare recovery destinations. On
+  Linux, `open-file` and `open-file-password` accept `--out - --verified-stdout`
+  to authenticate the complete file before writing to stdout. This requires
+  `O_TMPFILE` support and enough temporary space. Windows rejects this option.
+  A failed write can still leave partial output in the receiving program.
+- The Linux example in `examples/restore` shows progress and cancellation
+  with an installed CLI. It stages data privately and publishes a verified
+  result without replacing an existing destination.
 
 ### Platform support
 
@@ -24,8 +39,8 @@ A maintainer must choose the version and review the matching section before tagg
 - Add path/stream file verification overloads without a plaintext destination.
 - Restrict shared exports; validate current/frozen consumers and relocated CLI
   packages. Compatibility evidence is toolchain-specific.
-- Add POSIX borrowed descriptors and no-echo prompts alongside existing password files;
-  argv passwords still expose secrets in process listings. Native Windows
+- Add POSIX borrowed descriptors and no-echo prompts alongside existing password files.
+  Raw keys passed through `--key-hex` can appear in process listings. Native Windows
   interactive-console regression passed in hosted CI (run 44107964573);
   three-OS frozen-binary replacement passed separately (run 44181886485).
   Neither result authorizes a v0.4.1 release.
