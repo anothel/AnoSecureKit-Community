@@ -2,11 +2,24 @@
 
 # AnoSecureKit Release and Evidence Status
 
-Status date: 2026-11-17. Maintenance resumed; PRs #1–#5 merged.
-Published release baseline remains `v0.4.0`. Current source is unpublished 0.4.1;
-next release version and publication require an explicit maintainer decision.
+The published release remains `v0.4.0`. Source version 0.4.1 is unpublished.
+See [current status](CURRENT_STATUS.md) for outstanding decisions.
 
 ## Current maintenance evidence
+
+At [`5fec8d546eb741d6a84a1b4c13157d4b6ee818be`](https://github.com/anothel/AnoSecureKit-Community/commit/5fec8d546eb741d6a84a1b4c13157d4b6ee818be),
+[main CI](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52169178053),
+[native compatibility](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52169178062)
+and [CodeQL](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52169178035)
+passed. The optional SKP1 fuzz job and tag-only publication job were skipped.
+
+The seven package uploads and both native archives matched their recorded
+sizes and SHA-256 digests. Each native archive contained a frozen consumer
+whose digest matched its evidence JSON. This archive check did not rerun
+the consumers. Follow the [release checklist](RELEASE_CHECKLIST.md) on the
+exact revision selected for publication.
+
+## Earlier maintenance evidence
 
 See [REVIVAL_PHASE6_RESULTS.md](REVIVAL_PHASE6_RESULTS.md) for Phase 6 results on
 baseline `98ddadd6f73659583e55314f7d91acb6ac9371b8` plus the focused readiness
@@ -17,8 +30,9 @@ See the [later bounded verification](COVERAGE.md#phase-3-bounded-verification)
 and [current maintenance status](CURRENT_STATUS.md).
 
 Local staging creates rehearsal archives, checksums and an asset-inventory SPDX
-SBOM; it does not create published assets or hosted provenance. Current alert
-access returned Forbidden. Historical triage is not a fresh assessment of main.
+SBOM. Hosted provenance requires a separate release run. Alert access was
+blocked during the Phase 6 assessment. See [issue #10](https://github.com/anothel/AnoSecureKit-Community/issues/10)
+for subsequent review.
 No release, tags, alert disposition or external audit is authorized or claimed.
 
 Native Phase 6 validation at `a10689af7937576d95170a56eda71c2fe3b76f88`:
