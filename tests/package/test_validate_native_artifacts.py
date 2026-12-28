@@ -62,6 +62,50 @@ class ArtifactTests(unittest.TestCase):
     def validate(self, runner_os="Linux"):
         return validator.validate_artifacts(self.root, runner_os, CANDIDATE)
 
+    def test_transfer_requires_exact_inventory(self):
+        validator.verify_copy(self.root, "Linux", CANDIDATE)
+        (self.root / "extra").write_bytes(b"unexpected")
+        with self.assertRaises(validator.ValidationError):
+            validator.verify_copy(self.root, "Linux", CANDIDATE)
+        (self.root / "extra").unlink()
+        self.write_binary(UNIX + ".extra")
+        with self.assertRaises(validator.ValidationError):
+            validator.verify_copy(self.root, "Linux", CANDIDATE)
+
+    def test_transfer_revalidates_identity_and_binaries(self):
+        (self.root / UNIX).unlink()
+        self.write_binary(RELEASE)
+        validator.verify_copy(self.root, "Windows", CANDIDATE)
+        with self.assertRaises(validator.ValidationError):
+            validator.verify_copy(self.root, "Linux", CANDIDATE)
+        with self.assertRaises(validator.ValidationError):
+            validator.verify_copy(self.root, "Windows", "f" * 40)
+        (self.root / RELEASE).write_bytes(b"changed")
+        with self.assertRaises(validator.ValidationError):
+            validator.verify_copy(self.root, "Windows", CANDIDATE)
+
+    def test_transfer_requires_both_profiles_on_this_attempt(self):
+        copies = self.root.parent / "native-copies"
+        copies.mkdir()
+        with patch.dict(os.environ, GITHUB_RUN_ID="80", GITHUB_RUN_ATTEMPT="2",
+                        GITHUB_SHA=CANDIDATE):
+            self.root.rename(copies / "binary-replacement-ubuntu-latest-2")
+            with self.assertRaises(validator.ValidationError):
+                validator.verify_copies(copies, CANDIDATE)
+            self.root = copies / "binary-replacement-windows-latest-1"
+            self.evidence_path = self.root / "evidence.json"
+            self.write_binary(RELEASE)
+            self.write_evidence()
+            with self.assertRaises(validator.ValidationError):
+                validator.verify_copies(copies, CANDIDATE)
+            self.root.rename(copies / "binary-replacement-windows-latest-2")
+            validator.verify_copies(copies, CANDIDATE)
+            with self.assertRaises(validator.ValidationError):
+                validator.verify_copies(copies, "0" * 40)
+            (copies / "extra").mkdir()
+            with self.assertRaises(validator.ValidationError):
+                validator.verify_copies(copies, CANDIDATE)
+
     def test_valid_linux(self):
         self.assertEqual(self.validate("Linux"), UNIX)
 
@@ -293,18 +337,20 @@ class WorkflowTests(unittest.TestCase):
             "      - name: Retain immutable binary and evidence\n"
         )
         self.assertTrue(separator)
-        self.success, separator, self.diagnostics = uploads.partition(
-            "      - name: Retain binary replacement diagnostics\n"
+        self.success, separator, self.cleanup = uploads.partition(
+            "      - name: Remove producer workspace\n"
         )
         self.assertTrue(separator)
 
     def test_success_requires_producer_and_validator(self):
         for step in (self.validation, self.success):
-            self.assertNotIn("        if:", step)
             self.assertNotIn("continue-on-error:", step)
+        self.assertNotIn("        if:", self.validation)
+        self.assertIn("if: github.event_name == 'push' && github.ref == 'refs/heads/main'", self.success)
+        self.assertIn("retention-days: 1", self.success)
         self.assertIn(".github/scripts/validate_native_artifacts.py", self.validation)
         self.assertIn("if-no-files-found: error", self.success)
-        self.assertEqual(self.workflow.count("uses: actions/upload-artifact@v7"), 2)
+        self.assertEqual(self.workflow.count("uses: actions/upload-artifact@v7"), 1)
 
     def test_success_archive_paths(self):
         prefix = "${{ runner.temp }}/binary-replacement/"
@@ -313,9 +359,8 @@ class WorkflowTests(unittest.TestCase):
             f"            {prefix}evidence.json",
             f"            {prefix}${{{{ steps.validate-native-artifacts.outputs.executable }}}}",
         ])
-        name = "name: binary-replacement-${{ matrix.os }}"
+        name = "name: binary-replacement-${{ matrix.os }}-${{ github.run_attempt }}"
         self.assertIn(name, self.success)
-        self.assertIn(name, self.diagnostics)
 
         # upload-artifact uses the least common ancestor as its archive root.
         evidence_path = posixpath.join("/runner/temp/binary-replacement", "evidence.json")
@@ -329,15 +374,36 @@ class WorkflowTests(unittest.TestCase):
                     ["evidence.json", relative],
                 )
 
-    def test_diagnostics_are_failure_only_and_best_effort(self):
-        self.assertIn("        if: failure() && !cancelled()\n", self.diagnostics)
-        self.assertIn("        continue-on-error: true\n", self.diagnostics)
-        prefix = "            ${{ runner.temp }}/binary-replacement/"
-        self.assertEqual(self.diagnostics.split("          path: |\n")[1].splitlines(), [
-            prefix + "evidence.json",
-            prefix + "consumer/**/anosecurekit_consumer.exe",
-            prefix + UNIX,
-        ])
+    def test_main_transfer_and_cleanup(self):
+        producer, downstream = self.cleanup.split("  verify-native:\n")
+        verify, cleanup = downstream.split("  cleanup-native:\n")
+        self.assertIn("if: always()", producer)
+        self.assertIn("Remove-Item -LiteralPath", producer)
+        self.assertIn("needs: binary-replacement", verify)
+        self.assertIn("if: github.event_name == 'push' && github.ref == 'refs/heads/main'", verify)
+        self.assertIn("digest-mismatch: error", verify)
+        self.assertIn("validate_native_artifacts.py --verify-copies", verify)
+        self.assertIn("if: always()", verify)
+        self.assertIn("needs: [binary-replacement, verify-native]", cleanup)
+        self.assertIn("if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'", cleanup)
+        self.assertIn("permissions: {}", cleanup)
+        self.assertIn("geekyeggo/delete-artifact@176a747ab7e287e3ff4787bf8a148716375ca118", cleanup)
+        self.assertIn("useGlob: 'false'", cleanup)
+        self.assertIn("failOnError: 'true'", cleanup)
+        self.assertNotIn("continue-on-error:", self.workflow)
+        for os_name in ("ubuntu-latest", "windows-latest"):
+            self.assertIn("binary-replacement-" + os_name + "-${{ github.run_attempt }}", cleanup)
+
+    def test_local_reports_are_cleaned_even_on_failure(self):
+        for workflow, path in (("coverage", "build-coverage"), ("fuzz", "fuzz-artifacts")):
+            text = (REPO / ".github/workflows" / (workflow + ".yml")).read_text(encoding="utf-8")
+            if workflow == "coverage":
+                self.assertIn("validate_coverage_report.py build-coverage/coverage", text)
+                self.assertNotIn("upload-artifact", text)
+            else:
+                self.assertIn("if: failure()", text)
+            self.assertIn("if: always()", text)
+            self.assertIn("rm -rf -- " + path, text)
 
 
 if __name__ == "__main__":

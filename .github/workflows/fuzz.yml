@@ -65,3 +65,9 @@ jobs:
           name: fuzz-artifacts-${{ github.sha }}
           path: fuzz-artifacts/
           retention-days: 7
+
+      - name: Remove local fuzz workspace
+        if: always()
+        run: |
+          rm -rf -- fuzz-artifacts build-fuzz
+          test ! -e fuzz-artifacts && test ! -e build-fuzz

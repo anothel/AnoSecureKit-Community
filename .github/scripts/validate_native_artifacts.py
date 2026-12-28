@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Validate the frozen binary replacement artifact before CI uploads it."""
+"""Validate the frozen binary replacement artifact on the producer and after transfer."""
 
 import hashlib
 import json
@@ -174,6 +174,37 @@ def validate_artifacts(root, runner_os, checkout_sha):
     return executable.relative_to(root).as_posix()
 
 
+def verify_copy(root, runner_os, checkout_sha):
+    executable = Path(validate_artifacts(root, runner_os, checkout_sha))
+    expected = {Path("evidence.json"), executable, *executable.parents}
+    expected.remove(Path("."))
+    for directory in executable.parents:
+        for item in (root / directory).iterdir():
+            if item.relative_to(root) not in expected:
+                raise ValidationError("unexpected file in native transfer")
+    for path in (Path("evidence.json"), executable):
+        digest = hashlib.sha256()
+        size = 0
+        for block in read_blocks(root / path, MAX_EXECUTABLE_BYTES):
+            digest.update(block)
+            size += len(block)
+        print(f"{runner_os} {path} bytes={size} sha256={digest.hexdigest()}")
+
+
+def verify_copies(root, checkout_sha):
+    attempt = os.environ["GITHUB_RUN_ATTEMPT"]
+    if not re.fullmatch(r"[1-9][0-9]*", attempt) or checkout_sha != os.environ["GITHUB_SHA"]:
+        raise ValidationError("invalid transfer identity")
+    profiles = {f"binary-replacement-ubuntu-latest-{attempt}": "Linux",
+                f"binary-replacement-windows-latest-{attempt}": "Windows"}
+    check_directory(root)
+    if {p.name for p in root.iterdir()} != set(profiles):
+        raise ValidationError("incomplete native transfer")
+    print(f"Run {os.environ['GITHUB_RUN_ID']} attempt {attempt} checkout {checkout_sha}")
+    for name, runner_os in profiles.items():
+        verify_copy(root / name, runner_os, checkout_sha)
+
+
 def main():
     try:
         checkout_sha = subprocess.check_output(
@@ -181,6 +212,11 @@ def main():
         ).strip()
         if re.fullmatch(r"[0-9a-f]{40}", checkout_sha) is None:
             raise ValidationError("invalid Git checkout SHA")
+        if sys.argv[1:] == ["--verify-copies"]:
+            verify_copies(Path(os.environ["RUNNER_TEMP"]) / "native-copies", checkout_sha)
+            return 0
+        if len(sys.argv) != 1:
+            raise ValidationError("invalid arguments")
         root = Path(os.environ["RUNNER_TEMP"]) / "binary-replacement"
         executable = validate_artifacts(root, os.environ["RUNNER_OS"], checkout_sha)
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:

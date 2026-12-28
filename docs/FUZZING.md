@@ -76,7 +76,9 @@ the five default targets with `-max_total_time=60` each. The job has
 
 Failure artifacts are uploaded for seven days under `fuzz-artifacts`. They are
 limited to target logs, command lines, compiler version, commit SHA, and
-libFuzzer crash artifacts emitted through `-artifact_prefix`.
+libFuzzer crash artifacts emitted through `-artifact_prefix`. These inputs
+support failure reproduction. The runner removes the local copy and build
+directory at job exit.
 
 To opt into the SKP1 job in `.github/workflows/anosecurekit-ci.yml`, include
 `<!-- run-skp1-fuzz -->` in the body when opening a pull request targeting

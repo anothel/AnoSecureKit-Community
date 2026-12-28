@@ -5,6 +5,10 @@
 Coverage is observational. It is not a release gate until the project has a
 stable baseline and a clear owner for threshold changes.
 
+The PR and manual workflow validates the reports in place, records their
+fingerprints in the log and removes the workspace even on failure. Run the
+local target below to browse the detailed report.
+
 ## Local Report
 
 Requirements:
@@ -69,10 +73,10 @@ workflow to `bac39195bf9ae95b945c733a9ea548b212a67f93` with identical product so
 See [run 45196322442](https://github.com/anothel/AnoSecureKit-Community/actions/runs/45196322442)
 and [job 137767602544](https://github.com/anothel/AnoSecureKit-Community/actions/runs/45196322442/job/137767602544).
 [Artifact 14827917714](https://github.com/anothel/AnoSecureKit-Community/actions/runs/45196322442/artifacts/14827917714)
-(`anosecurekit-coverage-45196322442-1`) contains `coverage.xml` and
+(`anosecurekit-coverage-45196322442-1`) contained `coverage.xml` and
 `anosecurekit.html`. The ZIP SHA-256 is
 `2f70aafd17179e7cfcbb6964c04be1f1effef26f69e568f0d1b65361030c9dfd`.
-The workflow retains artifacts for seven days. The
+That run used seven-day artifact retention. The
 [B10 evidence record](https://github.com/anothel/AnoSecureKit-Community/issues/9#issuecomment-7104417645)
 also records the separate GCC and Clang ASan+UBSan CTest runs (134/134 each)
 on PR #12 head in [product CI run 45194616206](https://github.com/anothel/AnoSecureKit-Community/actions/runs/45194616206).

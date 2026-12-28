@@ -48,20 +48,77 @@ jobs:
           fi
           "$python_command" .github/scripts/validate_native_artifacts.py
       - name: Retain immutable binary and evidence
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v7
         with:
-          name: binary-replacement-${{ matrix.os }}
+          name: binary-replacement-${{ matrix.os }}-${{ github.run_attempt }}
+          retention-days: 1
           if-no-files-found: error
           path: |
             ${{ runner.temp }}/binary-replacement/evidence.json
             ${{ runner.temp }}/binary-replacement/${{ steps.validate-native-artifacts.outputs.executable }}
-      - name: Retain binary replacement diagnostics
-        uses: actions/upload-artifact@v7
-        if: failure() && !cancelled()
-        continue-on-error: true
+      - name: Remove producer workspace
+        if: always()
+        shell: pwsh
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP 'binary-replacement'
+          if (Test-Path -LiteralPath $target) {
+            Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction Stop
+            if (Test-Path -LiteralPath $target) { throw 'Native build cleanup failed' }
+          }
+
+  verify-native:
+    needs: binary-replacement
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
         with:
-          name: binary-replacement-${{ matrix.os }}
-          path: |
-            ${{ runner.temp }}/binary-replacement/evidence.json
-            ${{ runner.temp }}/binary-replacement/consumer/**/anosecurekit_consumer.exe
-            ${{ runner.temp }}/binary-replacement/consumer/anosecurekit_consumer
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: binary-replacement-*-${{ github.run_attempt }}
+          digest-mismatch: error
+          path: ${{ runner.temp }}/native-copies
+      - name: Revalidate both frozen consumers and evidence
+        run: python3 .github/scripts/validate_native_artifacts.py --verify-copies
+      - name: Remove downloaded native copies
+        if: always()
+        run: |
+          rm -rf -- "$RUNNER_TEMP/native-copies"
+          test ! -e "$RUNNER_TEMP/native-copies"
+
+  cleanup-native:
+    needs: [binary-replacement, verify-native]
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 5
+    env:
+      TRANSFERS: |-
+        binary-replacement-ubuntu-latest-${{ github.run_attempt }}
+        binary-replacement-windows-latest-${{ github.run_attempt }}
+    steps:
+      - name: Remove only this run and attempt's transfers
+        uses: geekyeggo/delete-artifact@176a747ab7e287e3ff4787bf8a148716375ca118
+        with:
+          useGlob: 'false'
+          failOnError: 'true'
+          name: ${{ env.TRANSFERS }}
+      - name: Verify removal of temporary transfers
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          for delay in 0 3 10; do
+            sleep "$delay"
+            if curl -fsS --max-time 30 "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" |
+              jq -e --arg names "$TRANSFERS" '
+                (.artifacts | type == "array") and (.total_count == (.artifacts | length))
+                and all(.artifacts[]; .name as $n | ($names | split("\n") | index($n)) == null)' >/dev/null; then
+              echo "No matching transfers remain for $GITHUB_RUN_ID attempt $GITHUB_RUN_ATTEMPT"
+              exit 0
+            fi
+          done
+          exit 1
