@@ -20,6 +20,24 @@
   tags, or dismiss alerts automatically. Historical closeout evidence is not current
   verification. See docs/REVIVAL_PLAN.md for resumed scope.
 
+## Internal review and approval (2026-12-28)
+
+- One owner makes final decisions. One Master coordinates implementation,
+  verification and records. A non-author AI reviews the actual diff, tests,
+  security, compatibility and residual risks read-only. Replace any reviewer
+  who edits the change. Self-approval is prohibited. No second internal human is required.
+- Record evidence and limits for the owner. This process is neither independent
+  human review nor certification. Preserve historical findings and any review
+  required by law, contract or certification.
+- Check the exact base, head, test merge, trees and required CI before an
+  owner-authorized merge. Verify the resulting main revision and CI. Keep
+  product acceptance, delivery, tags, signing and release separately authorized.
+- Use isolated jobs for Linux and native Windows. Verify temporary CI transfers
+  by run, attempt, configuration, origin, manifest, size, digest and required
+  attestations. Remove only that run's temporary copies after final use, even
+  on failure or cancellation. Recheck both ends. An empty listing alone proves
+  neither transfer nor deletion. Preserve logs, caches and formal releases.
+
 ## Codex result handoff
 
 - Check the existing task/issue, its latest authorized scope, the exact base revision, and open PRs before starting or resuming. Do not duplicate active work or silently change an approved baseline.
@@ -27,4 +45,4 @@
 - For an authorized task, record the outcome on its existing GitHub issue or PR (including blocked and read-only work). Include task ID, status, base/head SHA, changed files/commits or none, actual test results with PASS/FAIL/BLOCKED/NOT_RUN, CI and Draft PR links if applicable, remaining risks, and the next action. If Jira is in use, link its existing task instead of duplicating the full report.
 - Publish only sanitized evidence through an authorized channel. Do not publish credentials, customer data, private paths, or sensitive vulnerability details in public issues or PRs. Use an approved private channel for sensitive evidence.
 - If GitHub write access is unavailable or publication is not authorized, report the exact blocker and the minimum safe handoff. Do not bypass access controls, fabricate evidence, or treat a successful workflow as human approval.
-- The project manager verifies GitHub evidence and updates project tracking. No agent may impersonate an independent human reviewer or bypass existing merge/release gates.
+- The Master verifies GitHub evidence and updates project tracking. No agent may impersonate an independent human reviewer or bypass existing merge/release gates.
