@@ -6,11 +6,10 @@
 
 Do not report security vulnerabilities through public GitHub issues.
 
-Preferred path: open a private report through GitHub Security Advisories:
+Sign in to GitHub and open a private report through GitHub Security Advisories:
 <https://github.com/anothel/AnoSecureKit-Community/security/advisories/new>.
 
-If that path is unavailable, use a private contact method listed on the
-maintainer GitHub profile: <https://github.com/anothel>. Do not publish details
+If reporting is unavailable, retry later. Do not publish details
 until a fixed release or advisory is ready.
 
 Include enough information to reproduce and classify the issue:
@@ -27,22 +26,23 @@ Include enough information to reproduce and classify the issue:
 
 ## Supported Versions
 
-Community maintenance resumed on 2026-11-15 under docs/REVIVAL_PLAN.md;
-PRs #1–#5 are merged. This does not establish a supported-version policy or
-response SLA. Release publication, future scope and risk acceptance still require
-an explicit maintainer decision. See docs/REVIVAL_PHASE6_RESULTS.md for remaining
-evidence gaps; no external security audit has occurred.
+Only the latest stable Community release receives maintenance for the standalone
+CLI and public SDK on Linux and Windows. Maintenance ends when the next stable
+release supersedes it. There is no guaranteed response time.
+
+The latest stable release is v0.4.0. The next version, 0.4.1, is unpublished.
+See docs/REVIVAL_PHASE6_RESULTS.md for historical evidence gaps.
+No external security audit has occurred.
 
 Published v0.4.0 generic CLI output can create key or plaintext files with mode
 `0644` under a POSIX `umask 022`. Unpublished main retains the maintenance fix using exclusive temporary-file
 creation and mode `0600`. That fix is not in the published v0.4.0 Release;
-source 0.4.1 is unpublished; the next release version is not selected.
+check existing file permissions separately.
 
 ## Disclosure
 
-Reports may be retained for archival triage, but submission does not promise a
-response, fix, advisory, or release. If security work is explicitly reopened,
-disclosure timing will be coordinated before exploit details are published.
+We coordinate disclosure before publishing details. A report does not
+guarantee a fix, advisory or release.
 
 ## Scope
 
@@ -73,6 +73,6 @@ certification, validation, security-audit, or public-sector approval claim.
 
 ## Security Release Notes
 
-If release work is explicitly reopened, security-impacting releases should
+Security-impacting releases should
 mention the affected surface, fixed version, upgrade instructions, and whether
 existing `SKT1`, `SKF1`, or `SKP1` data needs to be regenerated.

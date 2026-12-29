@@ -19,12 +19,13 @@ produce 14 binary archives. Two source archives bring the SPDX inventory to
 16. The checksum file covers those 16 archives and the SBOM. Use the original
 inventory for earlier releases.
 
-The archive names follow these patterns.
+The binary prefix is the stable package profile. The temporary workflow
+attempt suffix is removed before publication. Archive names follow these patterns.
 
 ```text
 anosecurekit-X.Y.Z-source.tar.gz
 anosecurekit-X.Y.Z-source.zip
-<CI-artifact>-anosecurekit-X.Y.Z-<platform>-<architecture>.zip or .tar.gz
+<package-profile>-anosecurekit-X.Y.Z-<platform>-<architecture>.zip or .tar.gz
 SHA256SUMS.txt
 anosecurekit-X.Y.Z-release.spdx.json
 ```
@@ -59,9 +60,12 @@ Confirm the repository, tag, commit and release workflow for each attestation.
 
 ## Inspect the SPDX SBOM
 
-Open `anosecurekit-X.Y.Z-release.spdx.json` and verify that its package name,
-version, download location, checksums, and listed release files match the release
-being inspected.
+Open `anosecurekit-X.Y.Z-release.spdx.json`. Check for SPDX-2.3, the document
+name `anosecurekit X.Y.Z release assets` and the namespace
+`https://github.com/anothel/AnoSecureKit-Community/releases/tag/vX.Y.Z/sbom`.
+Match each of the 16 archive filenames exactly once against package `name`
+and compare its SHA256 checksum with the downloaded file. The workflow sets
+`downloadLocation` to `NOASSERTION` and omits per-package `versionInfo`.
 
 ## Source vs Binary Archives
 
