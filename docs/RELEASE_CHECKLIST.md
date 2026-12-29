@@ -1,13 +1,21 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 
-# AnoSecureKit Release Checklist
+# AnoSecureKit Release Checklist (v1.0.0, completed)
 
-The commands below target the 1.0.0 release. Publication requires
-separate approval for the exact commit. Never reuse the v0.4.1 tag.
-See [release evidence](RELEASE_AND_EVIDENCE_STATUS.md) for prior results.
+> **Archived (2026-12-30).** This checklist records the process completed for
+> the v1.0.0 release. The lightweight `v1.0.0` tag points to
+> `592d9bc1cd8b1706e8eedfb500be12c7d26a68d6`, merged from PR #82, and GitHub
+> Release v1.0.0 was published on 2026-12-29 at 13:33:44 UTC. Do not rerun
+> these steps for v1.0.0. See [release evidence](RELEASE_AND_EVIDENCE_STATUS.md)
+> for the current record. The steps remain a template for a future, separately
+> approved release.
 
-Use this checklist before pushing a version tag. Release automation only runs
-for tags matching `v*`.
+The commands below targeted the 1.0.0 release and record its completed
+publication. Never reuse or move the v0.4.1 or v1.0.0 tags. See
+[release evidence](RELEASE_AND_EVIDENCE_STATUS.md) for prior results.
+
+For a future release, use this checklist before pushing a new version tag.
+Release automation only runs for tags matching `v*`.
 
 A workflow definition or pushed tag is not publication evidence. Retain the
 exact release object, asset inventory, checksums, SPDX SBOM, attestations, and
@@ -113,14 +121,16 @@ if an input has been removed. Preserve formal release assets and attestations.
 
 Do not create the version tag from an unverified commit.
 
-## 5. Push The Version Tag
+## 5. Push The Version Tag (completed for v1.0.0)
 
-Pushing a version tag triggers publication. Obtain explicit approval for
-the exact commit, tag, signing scope and external release before proceeding.
-Confirm that the remote tag does not already exist. Use the full approved SHA
-and stop if either the checkout or remote `main` has changed.
+Pushing a version tag triggers publication. For v1.0.0, explicit approval for
+the exact commit, tag, signing scope and external release was obtained before
+the tag was created. The completed sequence below verified that the remote tag
+did not already exist, used the full approved SHA, and stopped if either the
+checkout or remote `main` had changed. Do not rerun it for v1.0.0.
 
 ```sh
+# Historical v1.0.0 sequence; already completed. Do not rerun for v1.0.0.
 set -eu
 : "${APPROVED_SHA:?Set the approved full commit SHA}"
 pending=$(git status --short --untracked-files=all)
@@ -133,11 +143,15 @@ git tag v1.0.0 "$APPROVED_SHA"
 git push origin v1.0.0
 ```
 
-Stop if the approved version differs from the one in step 1.
+Stop if the approved version differs from the one in step 1. For a future
+release, replace the version example and confirm the new remote tag does not
+already exist.
 
 ## 6. Verify The GitHub Release
 
-After the tag workflow finishes, check the GitHub Release for:
+After the tag workflow finishes, check the GitHub Release for the items below.
+For v1.0.0, the completed verification is recorded in
+[Release and evidence status](RELEASE_AND_EVIDENCE_STATUS.md).
 
 - One `SHA256SUMS.txt`.
 - One `anosecurekit-X.Y.Z-release.spdx.json`.

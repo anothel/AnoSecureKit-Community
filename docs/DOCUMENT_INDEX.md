@@ -15,7 +15,7 @@ Status: CURRENT
 - [Release evidence](RELEASE_AND_EVIDENCE_STATUS.md) for v1.0.0 and earlier releases.
 - [Current maintenance queue](NEXT_WORK_QUEUE.md).
 - `docs/CODEQL_TRIAGE_STATUS.md`: exact-commit CodeQL alert normalization, static verdicts, and alert-state boundary.
-- `docs/PROVIDER_PARITY_STATUS.md`: current OpenSSL/external inventory and execution evidence, including the local harness caveat.
+- `docs/PROVIDER_PARITY_STATUS.md`: historical July OpenSSL/external inventory and execution evidence, including the local harness caveat. Current release evidence is in [Release and evidence status](RELEASE_AND_EVIDENCE_STATUS.md).
 
 - `docs/ROADMAP.md` links to the current maintenance queue.
 
