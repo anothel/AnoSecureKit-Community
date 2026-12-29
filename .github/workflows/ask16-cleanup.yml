@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: MPL-2.0
+name: ASK-16 single inventory cleanup
+on:
+  push:
+    branches: [maintenance/ask16-exact-cleanup]
+permissions: {}
+concurrency:
+  group: ask16-exact-cleanup
+  cancel-in-progress: false
+jobs:
+  cleanup:
+    if: github.repository == 'anothel/AnoSecureKit-Community' && github.actor == 'anothel' && github.run_attempt == 1 && github.event.before == '49b7dcb7f83f970f9612de5a9d308a94c2092b9c'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+      - name: Check snapshot and remove matching temporary Actions artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I - <<'PY'
+          import hashlib, json, os, time
+          from pathlib import Path
+          from urllib.request import Request, build_opener, HTTPRedirectHandler
+          from urllib.error import HTTPError
+
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args):
+                  return None
+
+          api = 'https://api.github.com/repos/anothel/AnoSecureKit-Community/actions/artifacts'
+          opener = build_opener(NoRedirect)
+          def request(suffix, method='GET'):
+              req = Request(api + suffix, method=method, headers={
+                  'Authorization': 'Bearer ' + os.environ['GH_TOKEN'],
+                  'Accept': 'application/vnd.github+json'})
+              for attempt in range(6):
+                  try:
+                      with opener.open(req, timeout=45) as response:
+                          if method == 'GET' and response.status == 200:
+                              return json.load(response)
+                          if method == 'DELETE' and response.status == 204:
+                              return 'deleted'
+                          raise RuntimeError('Unexpected response')
+                  except HTTPError as e:
+                      if e.code == 404 and method == 'DELETE':
+                          return 'missing'
+                      if e.code not in (403, 429, 500, 502, 503, 504) or attempt == 5:
+                          raise
+                      delay = max(60 * 2**attempt, int(e.headers.get('Retry-After', '0')))
+                      if e.headers.get('X-RateLimit-Remaining') == '0':
+                          delay = max(delay, int(e.headers['X-RateLimit-Reset']) - int(time.time()) + 5)
+                      print('Paused for API limit or transient error', delay, flush=True)
+                      time.sleep(delay)
+                  except OSError:
+                      if attempt == 5:
+                          raise
+                      time.sleep(10 * 2**attempt)
+
+          raw = b''.join(Path('.github/ask16-inventory-' + s).read_bytes() for s in ('aa','ab'))
+          if hashlib.sha256(raw).hexdigest() != 'cbafc498df489f4e8943b5ed364dbc27438241360820d38a04f8d41f9b17794b':
+              raise RuntimeError('Unrecognized inventory')
+          approved = {int(k): v for k,v in (line.split() for line in raw.decode().splitlines())}
+          if len(approved) != 1434:
+              raise RuntimeError('Incomplete inventory')
+
+          def inventory():
+              for retry in range(4):
+                  result = {}
+                  for page in range(1, 51):
+                      data = request('?per_page=100&page=' + str(page))
+                      for a in data['artifacts']:
+                          key = a['id']
+                          run = a['workflow_run']
+                          row = [key,a['name'],a['size_in_bytes'],a['digest'],run['id'],run['head_sha'],run['head_branch']]
+                          result[key] = hashlib.sha256(json.dumps(row,separators=(',',':')).encode()).hexdigest()
+                      if len(result) == data['total_count']:
+                          return result
+                      if len(data['artifacts']) < 100:
+                          break
+                  time.sleep(5)
+              raise RuntimeError('Incomplete listing')
+
+          before = inventory()
+          targets = sorted(approved.keys() & before.keys())
+          if any(before[k] != approved[k] for k in targets):
+              raise RuntimeError('Fingerprint mismatch')
+          print('Matched',len(targets),'already absent',len(approved)-len(targets),flush=True)
+          count = 0
+          for k in targets:
+              state = request('/' + str(k), 'DELETE')
+              count += state == 'deleted'
+              print(k, approved[k], state, flush=True)
+              time.sleep(1)
+          remaining = approved.keys() & inventory().keys()
+          print('Removed',count,'remaining',len(remaining))
+          if remaining:
+              raise RuntimeError('Incomplete cleanup')
+          PY
