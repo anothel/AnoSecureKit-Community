@@ -2,7 +2,8 @@
 
 # AnoSecureKit Shared Library ABI
 
-This export policy applies to Community v0.4.1 and v1.0.0.
+This export policy applies to Community v0.4.1 and v1.0.0; current release
+evidence is in [Release and evidence status](RELEASE_AND_EVIDENCE_STATUS.md).
 The installed CMake package uses `SameMajorVersion`. Follow the
 [migration steps](RELEASE_NOTES.md#upgrading-from-v041) for 0.x consumers.
 
@@ -74,4 +75,7 @@ It builds against the earlier installed package once, checks baseline execution
 and a missing-runtime negative control, replaces only the runtime, and verifies
 the executable hash after execution. Native results are recorded there separately
 from Linux evidence and frozen-source rebuilds. This adds no cross-toolchain ABI
-promise and does not change the NO-GO publication recommendation.
+promise and did not change the Phase 4 validation's NO-GO publication
+recommendation, which applied to that validation at that time. Community
+v1.0.0 is now published; see
+[Release and evidence status](RELEASE_AND_EVIDENCE_STATUS.md).
