@@ -2,8 +2,8 @@
 
 # AnoSecureKit Release Checklist
 
-Current source is unpublished 0.4.1. Examples below do not select a release
-version; a maintainer decision is required. Phase 6 evidence and unresolved gaps
+The maintainer selected 0.4.1 for the next release. Publication requires
+separate approval. Phase 6 evidence and unresolved gaps
 are in [REVIVAL_PHASE6_RESULTS.md](REVIVAL_PHASE6_RESULTS.md).
 
 Use this checklist before pushing a version tag. Release automation only runs
@@ -16,8 +16,7 @@ hosted run conclusions for the tagged commit, then update
 
 ## 1. Choose The Version
 
-- Decide the next semantic version, for example `0.4.1`.
-- Update `project(... VERSION x.y.z)` in `CMakeLists.txt`.
+- Verify that `project(... VERSION x.y.z)` in `CMakeLists.txt` matches `0.4.1`.
 - Confirm `SECURITY.md`, `docs/FORMAT.md`, and `docs/SECURITY_MODEL.md` still
   match the shipped behavior.
 - Confirm `docs/RELEASE_NOTES.md` is the release notes source of truth for the
@@ -82,9 +81,11 @@ executables.
 
 ## 4. Merge And Verify Main
 
-- Commit the release changes.
-- Push to `main`.
-- Confirm `AnoSecureKit CI` passes.
+- Submit the release changes on a dedicated branch. Record the base, head,
+  test merge and tree, the non-author review and the owner's merge approval.
+- Merge through the reviewed PR. Verify the resulting commit and tree on
+  `main`. Repeat the relevant checks if the release candidate changes.
+- Confirm `AnoSecureKit CI` passes on that exact commit.
 - Confirm the Linux sanitizer job passes.
 - Confirm Linux and Windows package and shared ABI jobs pass.
 - On the reviewed main run, require both native producers, `verify-native`
@@ -107,10 +108,21 @@ Do not create the version tag from an unverified commit.
 
 ## 5. Push The Version Tag
 
-Create the tag on the verified `main` commit:
+Pushing a version tag triggers publication. Obtain explicit approval for
+the exact commit, tag, signing scope and external release before proceeding.
+Confirm that the remote tag does not already exist. Use the full approved SHA
+and stop if either the checkout or remote `main` has changed.
 
 ```sh
-git tag v0.4.1
+set -eu
+: "${APPROVED_SHA:?Set the approved full commit SHA}"
+pending=$(git status --short --untracked-files=all)
+test -z "$pending"
+test "$(git rev-parse HEAD)" = "$APPROVED_SHA"
+test "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" = "$APPROVED_SHA"
+existing=$(git ls-remote origin refs/tags/v0.4.1)
+test -z "$existing"
+git tag v0.4.1 "$APPROVED_SHA"
 git push origin v0.4.1
 ```
 
@@ -127,7 +139,7 @@ After the tag workflow finishes, check the GitHub Release for:
 - One binary ZIP and TGZ per profile across seven package profiles. Linux
   supplies GCC Release, Clang Release, GCC Debug, install-only and static.
   Windows supplies MSVC Release and shared. Each binary name starts with
-  its CI artifact name.
+  its canonical profile name without the temporary attempt suffix.
 - Verify the SBOM lists 16 archives and the checksum file lists those
   archives plus the SBOM. Require GitHub artifact attestations for all 18 assets.
 - Release title `AnoSecureKit Community vX.Y.Z`.
@@ -155,7 +167,8 @@ with this checklist.
 
 ## 7. Publish Package Recipes
 
-After the GitHub Release assets are uploaded and attested, copy the matching
+After separate package-channel approval, verify the GitHub Release assets
+and their attestations. Copy the matching
 recipe draft from `<build>/package-check/package-recipes` into the target
 package channel. Verify that the recipe source URL points at the uploaded
 `anosecurekit-X.Y.Z-source.tar.gz` and that its checksum matches `SHA256SUMS.txt`.
@@ -172,13 +185,15 @@ scheduled fuzz owner and corpus policy are already in place.
 
 ## 8. Failure Handling
 
-If the release workflow fails before assets are uploaded, fix the issue on
-`main`, then create a new version tag for the fixed commit.
+If the workflow fails before uploading assets, resolve the cause through a
+reviewed PR. Verify the new main commit and obtain fresh approval for a new
+version tag and publication.
 
 If the release already exists but an upload step failed, the workflow is designed
 to edit the release with the same canonical `--notes-file` and upload assets with
-`--clobber` on rerun. Confirm the final body, asset list, and checksums after
+`--clobber` on rerun. Stop before replacing any asset and obtain explicit
+owner approval for the exact recovery action. Confirm the final body, asset list, and checksums after
 rerunning.
 
-Do not move or delete a published release tag unless the release was never
-consumed and the project owner explicitly chooses that recovery path.
+Never move or delete a published release tag. Ship any correction under
+a new version and tag after approval.

@@ -295,6 +295,9 @@ foreach(_anosecurekit_source_artifact IN LISTS _anosecurekit_source_artifacts)
     "/docs/FUZZING\\.md(\r?\n|$)")
   _anosecurekit_forbid_archive_member(
     "${_anosecurekit_source_artifact}"
+    "/[.]git(/|\r?\n|$)")
+  _anosecurekit_forbid_archive_member(
+    "${_anosecurekit_source_artifact}"
     "/\\.agents/")
   _anosecurekit_forbid_archive_member(
     "${_anosecurekit_source_artifact}"

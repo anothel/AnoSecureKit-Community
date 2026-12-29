@@ -111,14 +111,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for delay in 0 3 10; do
+          for delay in 0 3 10 20 30 45; do
             sleep "$delay"
-            if curl -fsS --max-time 30 "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" |
-              jq -e --arg names "$TRANSFERS" '
-                (.artifacts | type == "array") and (.total_count == (.artifacts | length))
-                and all(.artifacts[]; .name as $n | ($names | split("\n") | index($n)) == null)' >/dev/null; then
-              echo "No matching transfers remain for $GITHUB_RUN_ID attempt $GITHUB_RUN_ATTEMPT"
-              exit 0
+            if remaining=$(curl -fsS --max-time 15 "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" |
+              jq -er --arg names "$TRANSFERS" '
+                select((.artifacts | type == "array") and (.total_count == (.artifacts | length)))
+                | ($names | split("\n")) as $targets
+                | [.artifacts[] | .name as $n | select($targets | index($n) != null)] | length'); then
+              echo "run=$GITHUB_RUN_ID attempt=$GITHUB_RUN_ATTEMPT remaining=$remaining"
+              if [[ "$remaining" == 0 ]]; then
+                echo "No matching transfers remain for $GITHUB_RUN_ID attempt $GITHUB_RUN_ATTEMPT"
+                exit 0
+              fi
+            else
+              echo "run=$GITHUB_RUN_ID attempt=$GITHUB_RUN_ATTEMPT inventory unavailable or incomplete"
             fi
           done
           exit 1

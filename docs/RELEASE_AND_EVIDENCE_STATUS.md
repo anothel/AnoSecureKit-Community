@@ -7,6 +7,18 @@ See [current status](CURRENT_STATUS.md) for outstanding decisions.
 
 ## Current maintenance evidence
 
+At [49b7dcb7](https://github.com/anothel/AnoSecureKit-Community/commit/49b7dcb7f83f970f9612de5a9d308a94c2092b9c),
+[native compatibility](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52439077690)
+and [CodeQL](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52439077679)
+passed. The [main CI run](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52439077687)
+passed after a cleanup retry. On attempt 1, Windows transfer deletion succeeded
+but the [inventory check](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52439077687/job/162224113698)
+failed. A separate run-wide query returned zero artifacts. Attempt 2 checked
+its own empty inventory and did not repeat the transfer. These checks do not
+establish installed Windows console acceptance or release approval.
+
+### Earlier package uploads
+
 At [`5fec8d546eb741d6a84a1b4c13157d4b6ee818be`](https://github.com/anothel/AnoSecureKit-Community/commit/5fec8d546eb741d6a84a1b4c13157d4b6ee818be),
 [main CI](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52169178053),
 [native compatibility](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52169178062)

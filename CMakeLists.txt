@@ -890,7 +890,7 @@ set(CPACK_SOURCE_GENERATOR "ZIP;TGZ")
 set(CPACK_SOURCE_IGNORE_FILES
   "/\\.agents/"
   "/\\.codex/"
-  "/\\.git/"
+  "/[.]git(/|$)"
   "/\\.github/"
   "/\\.vscode/"
   "/build[^/]*/"

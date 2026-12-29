@@ -4,8 +4,19 @@
 
 ## v0.4.1
 
-This section tracks unpublished source version 0.4.1. A maintainer must choose
-the release version and review the matching section before tagging.
+### Security and upgrade guidance
+
+Upgrade the CLI to v0.4.1 before writing sensitive files on shared systems.
+With a POSIX `umask 022`, some v0.4.0 CLI commands could create key or
+plaintext files with mode `0644`, allowing other local users to read them.
+The CLI now creates private temporary files with mode `0600` or stricter
+on POSIX and refuses to overwrite an existing destination.
+
+Review the permissions on existing files and restrict access where needed.
+An upgrade does not change their permissions or undo past disclosure.
+If a key may have been exposed, replace it and protect the affected data
+with the new key. The upgrade itself requires no conversion or regeneration
+of existing `SKT1`, `SKF1` or `SKP1` data.
 
 ### File protection and recovery
 
@@ -30,6 +41,28 @@ the release version and review the matching section before tagging.
   Homebrew recipe generation have ended. Earlier validation results describe
   the tested revisions.
 
+### SDK and command-line changes
+
+- Verify files through path and stream overloads without a plaintext destination.
+- Use borrowed file descriptors on POSIX or no-echo terminal prompts for
+  passwords. Raw keys passed through `--key-hex` can appear in process listings.
+- Check the destination after a file operation reports a late error. A committed
+  output can remain, and a cleanup failure can leave private temporary files.
+
+### Compatibility and Claims Boundary
+
+- No breaking public C++ API change.
+- No include-root, namespace, package, or CMake target rename.
+- OpenSSL 3.x remains the only shipped Community production provider.
+- No cryptographic behavior or `SKT1`, `SKF1`, or `SKP1` v1 meaning changed.
+- Preserved the compatibility-sensitive `SKF1` HKDF label
+  `anosecurekit file sealing v1`.
+- No Enterprise proprietary source or AnoCrypto-C adapter is included.
+- No KCMVP, FIPS, certification, validation, or external security-audit claim is
+  made.
+
+## Historical v0.4.1 preparation evidence
+
 ### Resumed maintenance (2026-11)
 
 - Fix owned-temp cleanup after fdopen failure, report temporary unlink failures,
@@ -49,8 +82,8 @@ the release version and review the matching section before tagging.
   release-readiness guarantee is claimed. See the
   [Phase 3 execution record](https://github.com/anothel/AnoSecureKit-Community/issues/9).
 
-The following preparation/verification entries are historical July evidence;
-current results are recorded separately in the Phase results documents.
+The following July records describe the unpublished source version 0.4.1
+under preparation at that time. See the Phase results documents for later runs.
 
 ### Fixed
 
@@ -64,7 +97,8 @@ current results are recorded separately in the Phase results documents.
   with owner read/write permissions only (`0600`).
 - Preserved existing-destination rejection, failure cleanup, and commit-after-
   success behavior for generated keys, wrapped keys, packets, recovered
-  plaintext, and stdin-to-file operations.
+  plaintext, and stdin-to-file operations. The July change preserved command
+  names, options, output formats and exit behavior.
 
 ### Release and Repository Maintenance
 
@@ -93,22 +127,8 @@ current results are recorded separately in the Phase results documents.
   unwrap, packet decryption, and stdin-to-file seal/open flows.
 - The maintenance baseline passed hosted main CI (`29679908885`), CodeQL
   (`29679908924`), and scheduled Fuzz (`29832291273`).
-- The v0.4.1 tag-triggered Release job was not run. No v0.4.1 publication
-  artifacts or attestations exist.
-
-### Compatibility and Claims Boundary
-
-- No breaking public C++ API change.
-- No include-root, namespace, package, or CMake target rename. The July CLI
-  hardening changes only private output-file creation mechanics; command names,
-  options, output formats, and exit behavior remain compatible.
-- OpenSSL 3.x remains the only shipped Community production provider.
-- No cryptographic behavior or `SKT1`, `SKF1`, or `SKP1` v1 meaning changed.
-- Preserved the compatibility-sensitive `SKF1` HKDF label
-  `anosecurekit file sealing v1`.
-- No Enterprise proprietary source or AnoCrypto-C adapter is included.
-- No KCMVP, FIPS, certification, validation, or external security-audit claim is
-  made.
+- The v0.4.1 tag-triggered Release job was not run during that preparation.
+  It produced no publication artifacts or attestations at that time.
 
 ## v0.4.0
 

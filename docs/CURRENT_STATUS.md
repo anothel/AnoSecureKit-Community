@@ -4,8 +4,9 @@
 Community supports Linux and Windows only. See the [support matrix](../README.md#supported-platforms).
 
 Published release remains v0.4.0 at `694459ebe497d15ba75ef76a52fa7c36ddd7bcce`.
-Source version 0.4.1 is unpublished. The maintainer must choose the release
-version and authorize publication separately. See the
+The next release is 0.4.1. It remains unpublished pending separate approval.
+Only the latest stable CLI and public SDK receive maintenance. See the
+[security policy](../SECURITY.md#supported-versions), the
 [reviewed revision and CI results](RELEASE_AND_EVIDENCE_STATUS.md#current-maintenance-evidence)
 and the [release checklist](RELEASE_CHECKLIST.md).
 
