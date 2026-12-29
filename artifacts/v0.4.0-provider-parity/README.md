@@ -2,7 +2,7 @@
 
 # Provider Parity Evidence
 
-## COMM-VER-02 Current Result
+## COMM-VER-02 Historical Result
 
 Repository reference: `1d933eb0cace1fe899e9432f314bff9026f5f69c`
 
@@ -14,7 +14,7 @@ OpenSSL: 124/124 PASS
 external: 124/124 PASS
 inventory: identical
 COMM-VER-01 harness/source caveats: superseded
-hosted confirmation: DEFERRED_EXTERNAL_BILLING
+hosted confirmation: DEFERRED_EXTERNAL_BILLING (historical, collection-time)
 ```
 
 External evidence archive:

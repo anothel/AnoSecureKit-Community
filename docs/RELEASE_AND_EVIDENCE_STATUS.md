@@ -8,6 +8,15 @@ support limits and [verification instructions](VERIFY_RELEASE.md) for downloads.
 
 ## Current maintenance evidence
 
+Current `main` is
+[`098a671c40922972c0605ed02f101a41f72aad54`](https://github.com/anothel/AnoSecureKit-Community/commit/098a671c40922972c0605ed02f101a41f72aad54),
+after documentation PR #84 merged. [Main CI](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52606762608),
+[native compatibility](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52606762688)
+and [CodeQL](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52606762603)
+passed at that revision; the optional SKP1 campaign and tag-only Release job
+were skipped. This documentation-only merge did not change the `v1.0.0` tag,
+release assets or attestation.
+
 The lightweight tag `v1.0.0` points to
 [`592d9bc1cd8b1706e8eedfb500be12c7d26a68d6`](https://github.com/anothel/AnoSecureKit-Community/commit/592d9bc1cd8b1706e8eedfb500be12c7d26a68d6).
 [Main CI](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52521108717),
@@ -170,14 +179,16 @@ release prerelease: false
 project version at tag: 0.4.0
 ```
 
-The tag remains unchanged. The current maintenance line is not the source revision
-used to build the v0.4.0 assets. Source-controlled documents record an audited
-baseline rather than chasing their own resulting commit SHA.
+The tag remains unchanged. The maintenance line recorded in the block above is
+not the source revision used to build the v0.4.0 assets. Source-controlled
+documents record an audited baseline rather than chasing their own resulting
+commit SHA.
 
-v0.4.1 has no tag, GitHub Release, release assets, release SBOM, or v0.4.1
-attestations. Its tag-triggered Release job was not run, and publication is not
-approved or scheduled. The parked `develop/v0.5.0` candidate is not a current
-public surface.
+At that July snapshot, v0.4.1 had no tag, GitHub Release, release assets, release
+SBOM, or v0.4.1 attestations. Its tag-triggered Release job had not run, and
+publication was not approved or scheduled. v0.4.1 was published later; see
+[the v0.4.1 publication record](#previous-release-v041). The parked
+`develop/v0.5.0` candidate is not a current public surface.
 
 ## COMM-REL-03 Self-Contained Publication Result
 
@@ -270,7 +281,7 @@ The successful tag workflow proves the hosted v0.4.0 build/package/release lanes
 completed. It does not erase the later scheduled fuzz failure on the same source
 revision.
 
-Current maintenance-baseline hosted results:
+Historical July maintenance-baseline hosted results:
 
 | Run | Workflow | Event | Conclusion | Relevant result |
 | --- | --- | --- | --- | --- |
@@ -473,14 +484,14 @@ retains the generic CLI-output `0644` limitation.
 | GitHub CodeQL alert disposition | NOT_RUN | All 19 alerts remain open; no state mutation was authorized |
 | Historical scheduled fuzz smoke | FAIL | Run `29334006653`; uncaught invalid-input exception |
 | Fuzz adapter fix | PASS LOCAL | `c3872c1`; focused and full local fuzz smoke passed |
-| Current-main hosted CI | PASS | Run `29679908885`; nine build jobs succeeded and Release job skipped |
-| Current-main CodeQL | PASS | Run `29679908924`; C++ analysis succeeded |
-| Current-main scheduled fuzz | PASS | Run `29832291273`; configured fuzz smoke succeeded |
+| Historical maintenance-baseline hosted CI | PASS | Run `29679908885`; nine build jobs succeeded and Release job skipped |
+| Historical maintenance-baseline CodeQL | PASS | Run `29679908924`; C++ analysis succeeded |
+| Historical maintenance-baseline scheduled fuzz | PASS | Run `29832291273`; configured fuzz smoke succeeded |
 | Secure CLI output creation | PASS LOCAL CANDIDATE | Exclusive create and POSIX mode 0600 verified for key, packet, plaintext, and stdin-to-file outputs |
 | Provider parity behavior and inventory | PASS LOCAL EXACT | Exact detached `1d933eb` worktree; OpenSSL 124/124; external 124/124; ordered inventory identical; JSON/JUnit retained |
 | Declared GoogleTest v1.14.0 parity rerun | PASS LOCAL EXACT | Official source archive SHA-256 verified before build and execution |
 | Separate hosted external-provider parity | NOT_RUN | No separate hosted external-provider parity claim |
-| v0.4.1 publication | NOT_RUN | No tag, Release, assets, SBOM, or v0.4.1 attestations |
+| v0.4.1 publication (July snapshot) | NOT_RUN | At collection, no tag, Release, assets, SBOM, or v0.4.1 attestations |
 | Closeout `package-check` | NOT_RUN_ARTIFACT_CREATION_NOT_AUTHORIZED | Target creates binary and source archives |
 | Closeout `release-preflight` | NOT_RUN_ARTIFACT_CREATION_NOT_AUTHORIZED | Target stages release assets and package recipes |
 | Maintainer GPG signing | NONE | v0.4.0 tag and commit are unsigned; Actions attestations are separate |

@@ -13,7 +13,7 @@ asset inventory/integrity/SBOM: PASS
 online asset attestations: PASS 20/20
 offline retained-bundle verification: PASS 20/20
 release body exact comparison: NOT_EQUAL
-hosted current-main reruns: DEFERRED_EXTERNAL_BILLING
+hosted current-main reruns: DEFERRED_EXTERNAL_BILLING (historical, collection-time)
 release assets: 20/20
 SHA256SUMS: PASS 19/19
 SPDX SBOM: PASS 18/18

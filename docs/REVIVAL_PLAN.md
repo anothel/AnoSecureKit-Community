@@ -18,9 +18,9 @@ record the platform coverage in effect at the time.
 
 Baseline: main at 298bcbd125cafae26cf54a6ec81c98b7f729b477; working branch
 codex/revival-20261115. The local checkout initially named this commit `work` and
-had no local main ref. Published v0.4.0 remains distinct from unpublished source
-0.4.1. Historical frozen documents are superseded only for maintenance scope by
-this explicit instruction; this does not establish a support SLA or authorize a
+had no local main ref. Published v0.4.0 remains distinct from the then-unpublished
+source 0.4.1. Historical frozen documents are superseded only for maintenance
+scope by this explicit instruction; this does not establish a support SLA or authorize a
 release. Preserve API compatibility, v1 formats, OpenSSL provider policy and
 Community/Enterprise separation. No merge, publication, tag edits or alert dismissal.
 

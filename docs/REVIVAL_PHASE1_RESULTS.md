@@ -2,7 +2,7 @@
 # Revival Phase 1 verification — 2026-11-15
 
 Baseline: `298bcbd125cafae26cf54a6ec81c98b7f729b477` (matches remote main).
-Branch: `codex/revival-20261115`. Source remains unpublished version 0.4.1.
+Branch: `codex/revival-20261115`. Source was the then-unpublished version 0.4.1.
 This is internal maintenance verification, not an external security audit.
 
 ## Changes and findings

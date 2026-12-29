@@ -71,7 +71,7 @@ outside the source tree.
 - `artifacts/v0.4.0-post-publication-audit/README.md`: compact COMM-REL-02
   publication summary and external archive identity.
 - `artifacts/v0.4.0-codeql-triage/README.md`: compact CodeQL triage identity and external evidence archive SHA-256.
-- `artifacts/v0.4.0-provider-parity/README.md`: compact COMM-VER-01 parity evidence identity and limitation.
+- `artifacts/v0.4.0-provider-parity/README.md`: compact COMM-VER-02 parity result and COMM-VER-01 historical archive identity.
 
 Historical records apply only to the revisions they name. The parked v0.5.0
 feature branch remains outside the public release.
