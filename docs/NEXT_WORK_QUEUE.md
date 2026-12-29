@@ -15,16 +15,17 @@ The 2026-11-15 maintenance instruction supersedes the historical frozen queue.
 - Phase 4: merged in PRs #3–#4; additive verification APIs and shared ABI gates.
 - Phase 5: merged in PR #5; CLI password file/descriptor/prompt handling.
 - Phase 6: release engineering assessment in [REVIVAL_PHASE6_RESULTS.md](REVIVAL_PHASE6_RESULTS.md).
-- [v0.4.1](RELEASE_AND_EVIDENCE_STATUS.md#current-maintenance-evidence) is the
+- [v1.0.0](RELEASE_AND_EVIDENCE_STATUS.md#current-maintenance-evidence) is the
   current stable release. Follow the [support policy](../SECURITY.md#supported-versions)
   and track outstanding [CodeQL review](https://github.com/anothel/AnoSecureKit-Community/issues/10).
 
-## 1.0.0 stabilization
+## 1.0.0 maintenance
 
-Development targets 1.0.0. Before publication, review outstanding alerts,
-exercise the installed CLI on native Windows, verify package transfer and
-cleanup, test 0.4.1 consumers against 1.0.0 and check the release notes
-against the candidate. Follow the [release checklist](RELEASE_CHECKLIST.md).
+Maintain the standalone CLI and public C++ SDK. Prioritize confirmed defects
+and regressions. Add a regression test before fixing a defect and rerun
+the affected checks on the supported platforms. Use the
+[migration guide](RELEASE_NOTES.md#upgrading-from-v041) for 0.4.1 consumers
+and the [release checklist](RELEASE_CHECKLIST.md) for any future release.
 
 OpenSSL remains the only shipped production provider. Preserve public identities
 and v1 formats. The next version, release authorization and any alert

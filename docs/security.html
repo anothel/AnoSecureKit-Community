@@ -107,7 +107,7 @@
       <h2>File output safety</h2>
       <p>
         Some v0.4.0 CLI commands could write keys or plaintext with mode
-        <code>0644</code> under a POSIX <code>umask 022</code>. Upgrade to v0.4.1
+        <code>0644</code> under a POSIX <code>umask 022</code>. Upgrade to v1.0.0
         for private file creation (<code>0600</code> or stricter on POSIX).
         Review existing permissions separately.
         Stream output and CLI <code>--out -</code> cannot be rolled back, so
@@ -120,7 +120,7 @@
       <p>
         The SDK uses the supplied password bytes without trimming or
         normalization. It does not read environment variables or enforce password
-        quality rules. The v0.4.1 CLI supports an interactive password prompt.
+        quality rules. The CLI supports an interactive password prompt.
         See the <a href="https://github.com/anothel/AnoSecureKit-Community/blob/main/docs/CLI.md#password-input-sources">password input options</a>.
         <code>SKP1</code> uses fixed scrypt parameters.
       </p>
