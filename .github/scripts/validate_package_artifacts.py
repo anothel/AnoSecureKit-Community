@@ -2,6 +2,7 @@
 """Check the package-check output before GitHub Actions uploads it."""
 
 import argparse
+import hashlib
 import re
 import stat
 import sys
@@ -138,6 +139,15 @@ def validate(build):
     missing = expected - found
     if missing:
         raise ValidationError(f"Missing required package archives: {', '.join(sorted(missing))}")
+
+    for name in sorted(found):
+        digest = hashlib.sha256()
+        size = 0
+        with (artifact_directory / name).open("rb") as archive:
+            for block in iter(lambda: archive.read(1024 * 1024), b""):
+                size += len(block)
+                digest.update(block)
+        print(f"{name} bytes={size} sha256={digest.hexdigest()}")
 
 
 def main():

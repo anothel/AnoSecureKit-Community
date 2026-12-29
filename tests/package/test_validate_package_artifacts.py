@@ -9,6 +9,7 @@ import sys
 import tempfile
 import textwrap
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -56,6 +57,7 @@ class ArtifactValidation(unittest.TestCase):
 
     def test_complete_set(self):
         self.validate(0, "Validated four")
+        self.validate(0, "sha256=" + hashlib.sha256(b"synthetic archive").hexdigest())
 
     def test_complete_set_with_generated_footer_and_excluded_files(self):
         for config in (self.binary_config, self.source_config):
@@ -315,6 +317,21 @@ class WorkflowValidation(unittest.TestCase):
                     1,
                 )
 
+    def test_only_release_tags_transfer_packages(self):
+        guard = "        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"
+        for upload in self.upload_step.finditer(self.workflow):
+            for term in (guard, "          retention-days: 1"):
+                self.assertIn(term, upload.group())
+                self.check_fixture(self.workflow[:upload.start()] + upload.group().replace(term, "")
+                                   + self.workflow[upload.end():], 1)
+
+    def test_transfers_require_cleanup(self):
+        for term in ("cleanup-linux:", "cleanup-windows:", "cleanup-packages:",
+                     "geekyeggo/delete-artifact@", "failOnError: 'true'",
+                     "useGlob: 'false'", "Verify removal of temporary transfers"):
+            self.assertIn(term, self.workflow)
+            self.check_fixture(self.workflow.replace(term, "", 1), 1)
+
     def test_each_upload_rejects_missing_error_setting(self):
         uploads = list(self.upload_step.finditer(self.workflow))
         self.assertEqual(len(uploads), 4)
@@ -377,8 +394,18 @@ class ReleaseStaging(unittest.TestCase):
         script = textwrap.dedent(body.split("\n      - name:", 1)[0])
         return subprocess.run(
             ["bash", "-c", script], cwd=self.root, capture_output=True, text=True,
-            env={"PATH": os.environ["PATH"], "GITHUB_REF_NAME": "v7.12.3"}, timeout=30,
+            env={"PATH": os.environ["PATH"], "GITHUB_REF_NAME": "v7.12.3",
+                 "GITHUB_RUN_ATTEMPT": os.environ.get("GITHUB_RUN_ATTEMPT", "1")}, timeout=30,
         )
+
+    def test_attempt_names_are_removed_before_release(self):
+        self.assertIn("Restore canonical profile names for release staging", WORKFLOW.read_text())
+        for profile in self.uploads.iterdir():
+            profile.rename(profile.with_name(profile.name + "-2"))
+        with unittest.mock.patch.dict(os.environ, GITHUB_RUN_ATTEMPT="2"):
+            result = self.run_step("Restore canonical profile names for release staging")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(all(path.is_file() for path in self.archives))
 
     def test_release_inventory_and_hashes(self):
         for step in ("Prepare release assets", "Generate release SBOM"):

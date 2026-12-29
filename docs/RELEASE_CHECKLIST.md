@@ -87,11 +87,21 @@ executables.
 - Confirm `AnoSecureKit CI` passes.
 - Confirm the Linux sanitizer job passes.
 - Confirm Linux and Windows package and shared ABI jobs pass.
-- Check both native replacement artifacts for the reviewed main run,
-  `binary-replacement-ubuntu-latest` and `binary-replacement-windows-latest`.
-  Each must contain the frozen executable and matching evidence JSON.
+- On the reviewed main run, require both native producers, `verify-native`
+  and `cleanup-native` to pass. Check the attempt-specific Ubuntu and Windows
+  transfer logs for the frozen executable and matching evidence JSON,
+  their lengths and hashes, the candidate SHA, and successful removal.
+  An empty artifact list alone cannot establish successful verification.
 - Confirm `CodeQL` passes.
 - Confirm `SECURITY.md` still names a private vulnerability reporting path.
+
+PR and main jobs validate package archives and log their sizes and hashes.
+Only version tags transfer the seven package sets to the release job.
+The Linux and Windows exchange files are temporary inputs for the opposite
+platform. Each cleanup job targets its own run and attempt after the last
+consumer, even on failure or cancellation. Confirm the cleanup logs and
+inventory. One-day expiry covers interrupted jobs. Rerun the entire workflow
+if an input has been removed. Preserve formal release assets and attestations.
 
 Do not create the version tag from an unverified commit.
 

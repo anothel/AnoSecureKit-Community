@@ -43,10 +43,11 @@ jobs:
       - name: Validate coverage report
         run: python3 .github/scripts/validate_coverage_report.py build-coverage/coverage
 
-      - name: Upload observational coverage artifacts
-        uses: actions/upload-artifact@v7
-        with:
-          name: anosecurekit-coverage-${{ github.run_id }}-${{ github.run_attempt }}
-          path: build-coverage/coverage/
-          if-no-files-found: error
-          retention-days: 7
+      - name: Record report fingerprints
+        run: sha256sum build-coverage/coverage/coverage.xml build-coverage/coverage/anosecurekit.html
+
+      - name: Remove coverage workspace
+        if: always()
+        run: |
+          rm -rf -- build-coverage .coverage-venv
+          test ! -e build-coverage && test ! -e .coverage-venv

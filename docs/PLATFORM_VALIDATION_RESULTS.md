@@ -29,7 +29,13 @@ the unchanged consumer and verifies its hash. No consumer relink or recompilatio
 occurs after freezing. The old consumer exercises public utility/crypto/file APIs,
 packet object lifetimes, and a typed `anosecurekit::error` catch across the library
 boundary. Current shared export allowlists run on the replacement build.
-JSON evidence and frozen executables are retained as workflow artifacts.
+Both PR runners validate the frozen executable and JSON locally. On a main
+push, the workflow also transfers the pair for each platform to a fresh Linux
+job. It verifies the archive digests, attempt, checkout, inventory, evidence
+fields and executable hashes, then removes the copies. The run log retains
+the fingerprints. One-day expiration covers interruptions to cleanup.
+Use a full workflow rerun if an input has already been removed. The offline
+metadata reconciler remains available for historical run snapshots.
 
 The initially selected post-Phase-4 baseline produced a byte-identical library
 on Linux, so the baseline was moved earlier to exercise the visibility correction.
@@ -124,8 +130,8 @@ Baseline DLL:
 `58f9916f70e8a2ca255f8e057fc86fcf8b5a523dbb5b02741f1380178b91cb01`;
 replacement DLL:
 `d353d8709e19c4a8459245f39416848c1c7e041df7ef2684b6050aebc7c88265`.
-[Artifact 14338657953](https://github.com/anothel/AnoSecureKit-Community/actions/runs/44104338872/artifacts/14338657953)
-retains the executable and JSON; archive digest
+[Run 44104338872](https://github.com/anothel/AnoSecureKit-Community/actions/runs/44104338872)
+recorded temporary artifact 14338657953 with the executable and JSON. Archive digest
 `7d98c24acb0231caab54b6e77e7a0b637cd75c5487e8a811c45920a00c098056`.
 
 This Windows pass proves neither console behavior nor arbitrary CRT/compiler ABI
@@ -174,8 +180,8 @@ Baseline dylib:
 `d9ed3ea32b06cbf451088952cc078194254fb1fd6ec3ce7a15f68f239ecd126d`;
 replacement dylib:
 `a54003ee9e24eec33f0625397743d9405abfc42447fe206ae1818110f9b0af29`.
-[Artifact 14340560757](https://github.com/anothel/AnoSecureKit-Community/actions/runs/44109330056/artifacts/14340560757)
-retains the frozen executable and JSON; archive digest
+[Run 44109330056](https://github.com/anothel/AnoSecureKit-Community/actions/runs/44109330056)
+recorded temporary artifact 14340560757 with the executable and JSON. Archive digest
 `da28d879c4babe8ec66bdef81ffbe50b5ddf956260c4a0a55138dd09738f7135`.
 
 Final local rerun after the Apple gate correction: full static/shared CTest each

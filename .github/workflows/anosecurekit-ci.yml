@@ -94,13 +94,25 @@ jobs:
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/validate_package_artifacts.py build
 
       - name: Upload package artifacts
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v7
         with:
-          name: anosecurekit-${{ matrix.os }}-${{ matrix.compiler }}-${{ matrix.build_type }}-packages
+          name: anosecurekit-${{ matrix.os }}-${{ matrix.compiler }}-${{ matrix.build_type }}-packages-${{ github.run_attempt }}
+          retention-days: 1
           path: |
             build/package-check/artifacts/*.zip
             build/package-check/artifacts/*.tar.gz
           if-no-files-found: error
+
+      - name: Remove local temporary copies
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          for path in build/package-check; do
+            rm -rf -- "$path"
+            test ! -e "$path" && test ! -L "$path" || exit 1
+          done
 
   install-only:
     name: ubuntu-latest gcc Release install-only
@@ -131,9 +143,11 @@ jobs:
         run: python3 .github/scripts/validate_package_artifacts.py build
 
       - name: Upload package artifacts
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v7
         with:
-          name: anosecurekit-ubuntu-gcc-release-install-only-packages
+          name: anosecurekit-ubuntu-gcc-release-install-only-packages-${{ github.run_attempt }}
+          retention-days: 1
           path: |
             build/package-check/artifacts/*.zip
             build/package-check/artifacts/*.tar.gz
@@ -146,6 +160,16 @@ jobs:
           test -f "${{ github.workspace }}/build/package-check/install/lib/cmake/anosecurekit/anosecurekitConfigVersion.cmake"
           test -f "${{ github.workspace }}/build/package-check/install/lib/cmake/anosecurekit/anosecurekitTargets.cmake"
           test -f "${{ github.workspace }}/build/package-check/install/lib/cmake/anosecurekit/anosecurekitTargets-release.cmake"
+
+      - name: Remove local temporary copies
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          for path in build/package-check; do
+            rm -rf -- "$path"
+            test ! -e "$path" && test ! -L "$path" || exit 1
+          done
 
   linux-static:
     outputs:
@@ -187,9 +211,11 @@ jobs:
         run: python3 .github/scripts/validate_package_artifacts.py build
 
       - name: Upload package artifacts
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v7
         with:
-          name: anosecurekit-ubuntu-gcc-release-static-packages
+          name: anosecurekit-ubuntu-gcc-release-static-packages-${{ github.run_attempt }}
+          retention-days: 1
           path: |
             build/package-check/artifacts/*.zip
             build/package-check/artifacts/*.tar.gz
@@ -227,6 +253,16 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
+
+      - name: Remove local temporary copies
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          for path in build/package-check "$RUNNER_TEMP/ask29-out"; do
+            rm -rf -- "$path"
+            test ! -e "$path" && test ! -L "$path" || exit 1
+          done
 
   windows-shared:
     needs: linux-static
@@ -280,9 +316,11 @@ jobs:
         run: python .github/scripts/validate_package_artifacts.py build
 
       - name: Upload package artifacts
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v7
         with:
-          name: anosecurekit-windows-msvc-release-shared-packages
+          name: anosecurekit-windows-msvc-release-shared-packages-${{ github.run_attempt }}
+          retention-days: 1
           path: |
             build/package-check/artifacts/*.zip
             build/package-check/artifacts/*.tar.gz
@@ -310,6 +348,7 @@ jobs:
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         uses: actions/download-artifact@v8
         with:
+          digest-mismatch: error
           name: ask29-linux-${{ needs.linux-static.outputs.exchange_attempt }}
           path: ${{ runner.temp }}/ask29-in
 
@@ -346,6 +385,16 @@ jobs:
           retention-days: 1
           compression-level: 0
 
+      - name: Remove local temporary copies
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          for path in build/package-check "$RUNNER_TEMP/ask29-in" "$RUNNER_TEMP/ask29-out"; do
+            rm -rf -- "$path"
+            test ! -e "$path" && test ! -L "$path" || exit 1
+          done
+
   restore-windows-files:
     needs: windows-shared
     if: ${{ !startsWith(github.ref, 'refs/tags/') }}
@@ -361,6 +410,7 @@ jobs:
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         uses: actions/download-artifact@v8
         with:
+          digest-mismatch: error
           name: ask29-windows-${{ needs.windows-shared.outputs.exchange_attempt }}
           path: ${{ runner.temp }}/ask29-in
 
@@ -372,6 +422,16 @@ jobs:
           cmake --build exchange --parallel 2
           python3 tests/cli/cross_os_restore.py open build/package-check/install/bin/anosecurekit exchange/exchange
           python3 tests/cli/cross_os_multichunk.py open build/package-check/install/bin/anosecurekit exchange/exchange "$RUNNER_TEMP/ask29-in"
+
+      - name: Remove local temporary copies
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          for path in build/package-check "$RUNNER_TEMP/ask29-in"; do
+            rm -rf -- "$path"
+            test ! -e "$path" && test ! -L "$path" || exit 1
+          done
 
   linux-shared-abi:
     name: ubuntu-latest ${{ matrix.compiler }} Release shared ABI
@@ -500,6 +560,16 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Remove local temporary copies
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          for path in fuzz-skp1-artifacts; do
+            rm -rf -- "$path"
+            test ! -e "$path" && test ! -L "$path" || exit 1
+          done
+
   release:
     name: GitHub Release
     runs-on: ubuntu-latest
@@ -530,7 +600,22 @@ jobs:
       - name: Download package artifacts
         uses: actions/download-artifact@v8
         with:
+          digest-mismatch: error
+          pattern: anosecurekit-*-packages-${{ github.run_attempt }}
           path: release-artifacts
+
+      - name: Restore canonical profile names for release staging
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          profiles=(release-artifacts/*-packages-"$GITHUB_RUN_ATTEMPT")
+          test "${#profiles[@]}" -eq 7
+          for path in "${profiles[@]}"; do
+            target="${path%-$GITHUB_RUN_ATTEMPT}"
+            test ! -e "$target"
+            mv -T -- "$path" "$target"
+          done
 
       - name: Prepare release assets
         shell: bash
@@ -706,3 +791,118 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" dist/* --clobber
+
+      - name: Remove local temporary copies
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          for path in release-artifacts dist; do
+            rm -rf -- "$path"
+            test ! -e "$path" && test ! -L "$path" || exit 1
+          done
+
+  cleanup-linux:
+    needs: [linux-static, windows-shared]
+    if: always() && !startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      TRANSFERS: |-
+        ask29-linux-${{ github.run_attempt }}
+    steps:
+      - name: Delete only this run and attempt's transfers
+        uses: geekyeggo/delete-artifact@176a747ab7e287e3ff4787bf8a148716375ca118
+        with:
+          useGlob: 'false'
+          failOnError: 'true'
+          name: ${{ env.TRANSFERS }}
+      - name: Verify removal of temporary transfers
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          for delay in 0 3 10; do
+            sleep "$delay"
+            if curl -fsS --max-time 30 "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" |
+              jq -e --arg names "$TRANSFERS" '
+                (.artifacts | type == "array") and (.total_count == (.artifacts | length))
+                and all(.artifacts[]; .name as $n | ($names | split("\n") | index($n)) == null)' >/dev/null; then
+              echo "No matching transfers remain for $GITHUB_RUN_ID attempt $GITHUB_RUN_ATTEMPT"
+              exit 0
+            fi
+          done
+          exit 1
+
+  cleanup-windows:
+    needs: [windows-shared, restore-windows-files]
+    if: always() && !startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      TRANSFERS: |-
+        ask29-windows-${{ github.run_attempt }}
+    steps:
+      - name: Delete only this run and attempt's transfers
+        uses: geekyeggo/delete-artifact@176a747ab7e287e3ff4787bf8a148716375ca118
+        with:
+          useGlob: 'false'
+          failOnError: 'true'
+          name: ${{ env.TRANSFERS }}
+      - name: Verify removal of temporary transfers
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          for delay in 0 3 10; do
+            sleep "$delay"
+            if curl -fsS --max-time 30 "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" |
+              jq -e --arg names "$TRANSFERS" '
+                (.artifacts | type == "array") and (.total_count == (.artifacts | length))
+                and all(.artifacts[]; .name as $n | ($names | split("\n") | index($n)) == null)' >/dev/null; then
+              echo "No matching transfers remain for $GITHUB_RUN_ID attempt $GITHUB_RUN_ATTEMPT"
+              exit 0
+            fi
+          done
+          exit 1
+
+  cleanup-packages:
+    needs: [build, install-only, linux-static, windows-shared, release]
+    if: always() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      TRANSFERS: |-
+        anosecurekit-ubuntu-latest-gcc-Release-packages-${{ github.run_attempt }}
+        anosecurekit-ubuntu-latest-clang-Release-packages-${{ github.run_attempt }}
+        anosecurekit-ubuntu-latest-gcc-Debug-packages-${{ github.run_attempt }}
+        anosecurekit-windows-latest-msvc-Release-packages-${{ github.run_attempt }}
+        anosecurekit-ubuntu-gcc-release-install-only-packages-${{ github.run_attempt }}
+        anosecurekit-ubuntu-gcc-release-static-packages-${{ github.run_attempt }}
+        anosecurekit-windows-msvc-release-shared-packages-${{ github.run_attempt }}
+    steps:
+      - name: Delete only this run and attempt's transfers
+        uses: geekyeggo/delete-artifact@176a747ab7e287e3ff4787bf8a148716375ca118
+        with:
+          useGlob: 'false'
+          failOnError: 'true'
+          name: ${{ env.TRANSFERS }}
+      - name: Verify removal of temporary transfers
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          for delay in 0 3 10; do
+            sleep "$delay"
+            if curl -fsS --max-time 30 "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" |
+              jq -e --arg names "$TRANSFERS" '
+                (.artifacts | type == "array") and (.total_count == (.artifacts | length))
+                and all(.artifacts[]; .name as $n | ($names | split("\n") | index($n)) == null)' >/dev/null; then
+              echo "No matching transfers remain for $GITHUB_RUN_ID attempt $GITHUB_RUN_ATTEMPT"
+              exit 0
+            fi
+          done
+          exit 1

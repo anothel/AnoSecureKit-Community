@@ -92,9 +92,11 @@ function(_anosecurekit_check_package_upload job name interpreter runner)
     "        run: ${interpreter} .github/scripts/validate_package_artifacts.py build\n")
   string(CONCAT _upload
     "\n      - name: Upload package artifacts\n"
+    "        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')\n"
     "        uses: actions/upload-artifact@v7\n"
     "        with:\n"
-    "          name: ${name}\n"
+    "          name: ${name}-\${{ github.run_attempt }}\n"
+    "          retention-days: 1\n"
     "          path: |\n"
     "            build/package-check/artifacts/*.zip\n"
     "            build/package-check/artifacts/*.tar.gz\n"
@@ -150,6 +152,18 @@ _anosecurekit_check_package_upload(build
 _anosecurekit_check_package_upload(install-only anosecurekit-ubuntu-gcc-release-install-only-packages python3 ubuntu-latest)
 _anosecurekit_check_package_upload(linux-static anosecurekit-ubuntu-gcc-release-static-packages python3 ubuntu-latest)
 _anosecurekit_check_package_upload(windows-shared anosecurekit-windows-msvc-release-shared-packages python windows-latest)
+
+foreach(_job IN ITEMS linux windows packages)
+  string(REGEX MATCH "\n  cleanup-${_job}:\n(    [^\n]*\n|\n)+" _cleanup "${_anosecurekit_workflow}")
+  foreach(_term IN ITEMS "if: always() &&" "permissions: {}" "useGlob: 'false'" "failOnError: 'true'"
+      "geekyeggo/delete-artifact@176a747ab7e287e3ff4787bf8a148716375ca118"
+      "Verify removal of temporary transfers" [=[name: ${{ env.TRANSFERS }}]=])
+    string(FIND "${_cleanup}" "${_term}" _found)
+    if(_found EQUAL -1)
+      message(FATAL_ERROR "Mandatory package or exchange cleanup missing: ${_job} ${_term}")
+    endif()
+  endforeach()
+endforeach()
 
 _anosecurekit_require_workflow_text("tag trigger" "tags:")
 _anosecurekit_require_workflow_text("v tag pattern" "- 'v*'")
