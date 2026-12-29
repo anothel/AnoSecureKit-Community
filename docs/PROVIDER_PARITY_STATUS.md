@@ -4,10 +4,10 @@
 
 Status: HISTORICAL JULY EVIDENCE
 
-Current release and hosted CI evidence is in
-[RELEASE_AND_EVIDENCE_STATUS.md](RELEASE_AND_EVIDENCE_STATUS.md). Current
-maintenance evidence is in [REVIVAL_PHASE6_RESULTS.md](REVIVAL_PHASE6_RESULTS.md).
-Phase 6 locally runs 134 tests per assembly; Phase 4/5 results record native CI
+Current release, hosted CI and maintenance evidence is in
+[RELEASE_AND_EVIDENCE_STATUS.md](RELEASE_AND_EVIDENCE_STATUS.md). The historical
+Phase 6 assessment is in [REVIVAL_PHASE6_RESULTS.md](REVIVAL_PHASE6_RESULTS.md).
+Phase 6 locally ran 134 tests per assembly; Phase 4/5 results record native CI
 including shared provider parity. The older counts and hosted limitations below
 apply only to their named revisions. The external test adapter forwards to
 OpenSSL; it does not establish parity with Enterprise or another crypto module.
