@@ -13,13 +13,14 @@ Encrypt a file with a password or a raw key, verify it without writing plaintext
 then restore it to a new path. For smaller messages, the packet API authenticates
 the entire message before returning plaintext.
 
-> [!WARNING]
-> **Published v0.4.0** can create key or plaintext files with mode `0644` under
-> POSIX `umask 022` on generic CLI output paths. Avoid those paths for sensitive
-> output on shared systems. See the [security model](docs/SECURITY_MODEL.md).
->
-> **Development source 0.4.1** includes private output creation and the examples
-> below. It is unpublished. No v0.4.1 tag or release is authorized or scheduled.
+> [!IMPORTANT]
+> **[Upgrade to v0.4.1](https://github.com/anothel/AnoSecureKit-Community/releases/tag/v0.4.1)**
+> before writing sensitive files on shared systems. With a POSIX `umask 022`,
+> some v0.4.0 CLI commands could create keys or plaintext files with mode
+> `0644`. The v0.4.1 CLI requests `0600` or stricter for files it creates
+> on POSIX. The shell controls redirected output.
+> [Review existing permissions](docs/RELEASE_NOTES.md#security-and-upgrade-guidance)
+> separately. The upgrade leaves existing files unchanged.
 
 ## Quick start
 
@@ -48,6 +49,21 @@ cmake --install build --config Release --prefix "$PWD/stage"
 $env:PATH = "$env:VCPKG_ROOT/installed/x64-windows/bin;$env:PATH"
 .\stage\bin\anosecurekit.exe --version
 ```
+
+### Inspect the file version
+
+Builds from this checkout keep the three-part product version for the SDK,
+`--version`, packages and release tags. The executable and shared library
+also record a fourth part for the build number. To set it, add
+`-DANOSECUREKIT_BUILD_NUMBER=4527` to the CMake configure command. Use a
+decimal integer from 0 to 65535 without leading zeros. The default is 0
+locally or `GITHUB_RUN_NUMBER` on GitHub Actions. Reruns share that number.
+Use the workflow, run ID, attempt and checksums to identify an exact artifact.
+
+On Windows, inspect **Properties → Details → File version** for the EXE or
+DLL. On Linux, use `readelf -p .anosecurekit.version stage/bin/anosecurekit`
+or inspect the shared library the same way. This metadata was added after
+the v0.4.1 release. Static libraries have no standalone file version.
 
 ### Protect and restore a file
 

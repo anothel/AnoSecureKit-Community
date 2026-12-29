@@ -5,7 +5,7 @@
 Keep the ciphertext, the original credential, and the exact associated data
 (AAD) needed to open it. Before relying on a backup, verify it, restore it in a
 separate invocation, and compare the restored bytes with the original. This
-guide describes the Community repository's maintenance snapshot. Check the
+guide covers Community v0.4.1. Check the
 documentation for your installed version before relying on any option or output
 behavior. See [current status](CURRENT_STATUS.md) and the [CLI reference](CLI.md).
 
@@ -124,7 +124,7 @@ the backup. For a later recovery attempt, use a new output name each time.
 
 ## Move a backup between Linux and Windows
 
-The 0.4.1 candidate has been tested with Korean filenames and spaces for
+Tests for 0.4.1 covered Korean filenames and spaces for
 `SKF1` and `SKP1`. Keep path handling separate from password and AAD encoding.
 
 | Interface | How to pass paths | Limits |

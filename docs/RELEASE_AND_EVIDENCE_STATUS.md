@@ -2,10 +2,52 @@
 
 # AnoSecureKit Release and Evidence Status
 
-The published release remains `v0.4.0`. Source version 0.4.1 is unpublished.
-See [current status](CURRENT_STATUS.md) for outstanding decisions.
+[Community v0.4.1](https://github.com/anothel/AnoSecureKit-Community/releases/tag/v0.4.1)
+is the latest stable release. See [current status](CURRENT_STATUS.md) for
+support limits and [verification instructions](VERIFY_RELEASE.md) for downloads.
 
 ## Current maintenance evidence
+
+The lightweight tag `v0.4.1` points to
+[`a995ca9a301d1c6b498d28bcf68ea600e4844519`](https://github.com/anothel/AnoSecureKit-Community/commit/a995ca9a301d1c6b498d28bcf68ea600e4844519).
+[Main CI](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52445554872),
+[native compatibility](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52445554862)
+and [CodeQL](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52445554875)
+passed at this commit. The optional SKP1 campaign was skipped. Existing
+[alert review](https://github.com/anothel/AnoSecureKit-Community/issues/10) remains open.
+
+[Tag workflow 52460168082](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52460168082)
+[published release 501944643](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52460168082/job/162291458262)
+on 2026-12-29 at 06:06:43 UTC. Its 2,876-byte body exactly matches the
+[v0.4.1 notes](https://github.com/anothel/AnoSecureKit-Community/blob/v0.4.1/docs/RELEASE_NOTES.md#v041)
+extracted by the workflow.
+
+The 18 assets comprise two source archives, 14 binary archives across seven
+profiles, the SPDX SBOM and the checksum file. The 16 archive sizes and
+SHA-256 digests in the release inventory match the build records.
+GitHub Actions generated and uploaded a
+[build provenance attestation](https://github.com/anothel/AnoSecureKit-Community/attestations/88222954)
+covering all 18 assets.
+
+| Release file | SHA-256 |
+| --- | --- |
+| [SHA256SUMS.txt](https://github.com/anothel/AnoSecureKit-Community/releases/download/v0.4.1/SHA256SUMS.txt) | `e1b37738562e81dfd46c0ee5ce0be90ff09509c3823793ab9199a88e541b5678` |
+| [anosecurekit-0.4.1-release.spdx.json](https://github.com/anothel/AnoSecureKit-Community/releases/download/v0.4.1/anosecurekit-0.4.1-release.spdx.json) | `de251eee0b617b63b5c4185b20ea9627a65673d78b134c5cb839fc3de6a7ba0f` |
+
+The publish job succeeded. The overall workflow failed during the subsequent
+[cleanup check](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52460168082/job/162291800158).
+The job logged deletion of all seven temporary package transfers, then
+received HTTP 403 on all six inventory requests. Separate authenticated
+checks found zero remaining Actions artifacts for the run and repository.
+The published assets were preserved.
+
+The earlier [Windows console failure](https://github.com/anothel/AnoSecureKit-Community/issues/8#issuecomment-8108987621)
+did not recur in a [diagnostic run](https://github.com/anothel/AnoSecureKit-Community/issues/8#issuecomment-8174546183).
+Its cause remains unknown. [Installed output checks](https://github.com/anothel/AnoSecureKit-Community/issues/8#issuecomment-8175487981)
+used packages from `64e3e805` and a private parent directory. They skipped
+symbolic links and did not exercise cleanup failure.
+
+### Earlier cleanup retry
 
 At [49b7dcb7](https://github.com/anothel/AnoSecureKit-Community/commit/49b7dcb7f83f970f9612de5a9d308a94c2092b9c),
 [native compatibility](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52439077690)
@@ -45,18 +87,18 @@ Local staging creates rehearsal archives, checksums and an asset-inventory SPDX
 SBOM. Hosted provenance requires a separate release run. Alert access was
 blocked during the Phase 6 assessment. See [issue #10](https://github.com/anothel/AnoSecureKit-Community/issues/10)
 for subsequent review.
-No release, tags, alert disposition or external audit is authorized or claimed.
+That assessment did not authorize publication or resolve alerts.
 
 Native Phase 6 validation at `a10689af7937576d95170a56eda71c2fe3b76f88`:
 [run 44050791647](https://github.com/anothel/AnoSecureKit-Community/actions/runs/44050791647),
 all 11 validation jobs PASS, Release skipped. The later evidence-record commit
-changes documentation only. Publication recommendation remains NO-GO.
+changes documentation only. The recommendation at that time was NO-GO.
 
 ## Historical July closeout and publication record
 
-Everything below is retained historical evidence for the named revisions, not
-current-main verification. Frozen/parked status statements below describe July
-and are superseded by CURRENT_STATUS.md and REVIVAL_PLAN.md for maintenance.
+Everything below describes the July revisions, including the then-unpublished
+v0.4.1 snapshot. See [current maintenance evidence](#current-maintenance-evidence)
+for the published v0.4.1 release.
 
 ## Evidence Labels
 

@@ -5,7 +5,8 @@ Status: CURRENT
 
 The maintenance queue covers Linux and Windows only.
 
-The canonical phased queue and execution record is [REVIVAL_PLAN.md](REVIVAL_PLAN.md).
+This page tracks current maintenance. [REVIVAL_PLAN.md](REVIVAL_PLAN.md)
+is the historical record of the earlier maintenance phases.
 The 2026-11-15 maintenance instruction supersedes the historical frozen queue.
 
 - Phases 1–2: merged in PRs #1–#2; output security and deterministic I/O faults.
@@ -14,10 +15,11 @@ The 2026-11-15 maintenance instruction supersedes the historical frozen queue.
 - Phase 4: merged in PRs #3–#4; additive verification APIs and shared ABI gates.
 - Phase 5: merged in PR #5; CLI password file/descriptor/prompt handling.
 - Phase 6: release engineering assessment in [REVIVAL_PHASE6_RESULTS.md](REVIVAL_PHASE6_RESULTS.md).
-- Maintainer decisions remain: next version, release authorization, support policy,
-  acceptance or resolution of evidence gaps and current security-alert review.
+- [v0.4.1](RELEASE_AND_EVIDENCE_STATUS.md#current-maintenance-evidence) is the
+  current stable release. Follow the [support policy](../SECURITY.md#supported-versions)
+  and track outstanding [CodeQL review](https://github.com/anothel/AnoSecureKit-Community/issues/10).
 
 OpenSSL remains the only shipped production provider. Preserve public identities
-and v1 formats. No publication, tag movement, or alert dismissal is authorized.
-Historical publication evidence remains in RELEASE_AND_EVIDENCE_STATUS.md;
-prepared source notes remain in docs/RELEASE_NOTES.md. Neither selects a release.
+and v1 formats. The next version, release authorization and any alert
+disposition require separate decisions. Keep the approved release text
+in [docs/RELEASE_NOTES.md](RELEASE_NOTES.md).

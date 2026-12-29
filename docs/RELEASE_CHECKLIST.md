@@ -2,9 +2,9 @@
 
 # AnoSecureKit Release Checklist
 
-The maintainer selected 0.4.1 for the next release. Publication requires
-separate approval. Phase 6 evidence and unresolved gaps
-are in [REVIVAL_PHASE6_RESULTS.md](REVIVAL_PHASE6_RESULTS.md).
+The commands below use the published v0.4.1 as an example. Choose a new,
+approved version for the next release. Never reuse the v0.4.1 tag.
+See [release evidence](RELEASE_AND_EVIDENCE_STATUS.md) for prior results.
 
 Use this checklist before pushing a version tag. Release automation only runs
 for tags matching `v*`.
@@ -16,7 +16,7 @@ hosted run conclusions for the tagged commit, then update
 
 ## 1. Choose The Version
 
-- Verify that `project(... VERSION x.y.z)` in `CMakeLists.txt` matches `0.4.1`.
+- Verify that `project(... VERSION x.y.z)` in `CMakeLists.txt` matches the approved version.
 - Confirm `SECURITY.md`, `docs/FORMAT.md`, and `docs/SECURITY_MODEL.md` still
   match the shipped behavior.
 - Confirm `docs/RELEASE_NOTES.md` is the release notes source of truth for the

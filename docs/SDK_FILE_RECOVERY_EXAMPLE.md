@@ -2,7 +2,7 @@
 
 # Recover a file using the installed Community C++ SDK
 
-This synthetic example is for the Community 0.4.1 candidate with the path-based verification APIs. It is not an installation or release attestation. Use only an independently trusted package and a private, access-controlled working directory. Confirm the selected revision, archive digest, compiler/ABI, architecture and actually loaded libraries against your trusted delivery record. A matching package version is not sufficient evidence of identity. Do not use the Community 0.4.1 verification calls with an older installed SDK that does not provide them, including Enterprise's currently pinned Community 0.4.0.
+This synthetic example is for Community 0.4.1 with the path-based verification APIs. It is not an installation or release attestation. Use only an independently trusted package and a private, access-controlled working directory. Confirm the selected revision, archive digest, compiler/ABI, architecture and actually loaded libraries against your trusted delivery record. A matching package version is not sufficient evidence of identity. Do not use the Community 0.4.1 verification calls with an older installed SDK that does not provide them, including Enterprise's currently pinned Community 0.4.0.
 
 Create a standalone example directory containing these two files. The example uses a generated demo key and a fixed synthetic password and AAD, never production credentials. The input is only five synthetic bytes; this is not a large-file benchmark or a credential-management example.
 

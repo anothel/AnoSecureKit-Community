@@ -1,0 +1,4 @@
+// SPDX-License-Identifier: MPL-2.0
+// Read with readelf -p .anosecurekit.version. No public symbol or ABI change.
+[[gnu::used, gnu::section(".anosecurekit.version")]]
+static const char file_version[] = "@ANOSECUREKIT_FILE_VERSION@";

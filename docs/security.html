@@ -106,10 +106,10 @@
     <section class="section">
       <h2>File output safety</h2>
       <p>
-        Published v0.4.0 generic CLI output can create key or plaintext files
-        with mode <code>0644</code> under a POSIX <code>umask 022</code>. The
-        unpublished maintenance snapshot uses exclusive temporary-file creation
-        and mode <code>0600</code>; that correction has not been released.
+        Some v0.4.0 CLI commands could write keys or plaintext with mode
+        <code>0644</code> under a POSIX <code>umask 022</code>. Upgrade to v0.4.1
+        for private file creation (<code>0600</code> or stricter on POSIX).
+        Review existing permissions separately.
         Stream output and CLI <code>--out -</code> cannot be rolled back, so
         callers must trust output only after the command exits successfully.
       </p>
@@ -118,9 +118,11 @@
     <section class="section">
       <h2>Password-based file sealing</h2>
       <p>
-        `SKP1` reads password bytes exactly as supplied. AnoSecureKit does not
-        trim, normalize, prompt, read environment variables, or define password
-        quality rules. Current `SKP1` uses fixed scrypt parameters.
+        The SDK uses the supplied password bytes without trimming or
+        normalization. It does not read environment variables or enforce password
+        quality rules. The v0.4.1 CLI supports an interactive password prompt.
+        See the <a href="https://github.com/anothel/AnoSecureKit-Community/blob/main/docs/CLI.md#password-input-sources">password input options</a>.
+        <code>SKP1</code> uses fixed scrypt parameters.
       </p>
     </section>
 
