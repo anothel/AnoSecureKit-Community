@@ -111,20 +111,55 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Six 15s requests and at most 180s of sleep leave 30s for deletion.
+          inventory=$(mktemp)
+          trap 'rm -f -- "$inventory"' EXIT
+          budget=180
+          backoff=60
+          hint=0
           for delay in 0 3 10 20 30 45; do
+            if ((hint > delay)); then delay=$hint; fi
+            if ((delay > budget)); then echo "Inventory retry exceeds cleanup budget"; exit 1; fi
+            budget=$((budget - delay))
             sleep "$delay"
-            if remaining=$(curl -fsS --max-time 15 "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" |
-              jq -er --arg names "$TRANSFERS" '
-                select((.artifacts | type == "array") and (.total_count == (.artifacts | length)))
+            hint=0
+            meta=$(curl -s --max-time 15 --output "$inventory" \
+              --write-out '%{response_code};%header{retry-after};%header{x-ratelimit-remaining};%header{x-ratelimit-reset}' \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100") || meta=000
+            IFS=';' read -r http retry left reset <<< "$meta"
+            if [[ "$http" == 403 || "$http" == 429 ]]; then
+              # Log only decimal rate-limit hints. Never print response bodies or raw headers.
+              for field in retry left reset; do
+                if [[ ! ${!field} =~ ^[0-9]+$ ]]; then
+                  printf -v "$field" '%s' ''
+                elif [[ ${!field} =~ ^[0-9]{11,}$ ]]; then
+                  echo "http=$http rate-limit value out of range"
+                  exit 1
+                fi
+              done
+              if [[ -n "$retry" ]]; then hint=$((10#$retry)); fi
+              if [[ "$left" == 0 && -n "$reset" ]]; then
+                until_reset=$((10#$reset - $(date +%s) + 1))
+                if ((until_reset > hint)); then hint=$until_reset; fi
+              fi
+              if ((hint == 0)); then hint=$backoff; fi
+              backoff=$((backoff * 2))
+              echo "run=$GITHUB_RUN_ID attempt=$GITHUB_RUN_ATTEMPT http=$http retry_after=$retry remaining_quota=$left reset=$reset wait=$hint"
+              continue
+            fi
+            if [[ "$http" == 200 ]] && remaining=$(jq -esr --arg names "$TRANSFERS" '
+                select(length == 1) | .[0]
+                | select((.artifacts | type == "array") and (.total_count == (.artifacts | length)))
+                | select(all(.artifacts[]; .name | type == "string" and length > 0))
                 | ($names | split("\n")) as $targets
-                | [.artifacts[] | .name as $n | select($targets | index($n) != null)] | length'); then
+                | [.artifacts[] | .name as $n | select($targets | index($n) != null)] | length' "$inventory" 2>/dev/null); then
               echo "run=$GITHUB_RUN_ID attempt=$GITHUB_RUN_ATTEMPT remaining=$remaining"
               if [[ "$remaining" == 0 ]]; then
                 echo "No matching transfers remain for $GITHUB_RUN_ID attempt $GITHUB_RUN_ATTEMPT"
                 exit 0
               fi
             else
-              echo "run=$GITHUB_RUN_ID attempt=$GITHUB_RUN_ATTEMPT inventory unavailable or incomplete"
+              echo "run=$GITHUB_RUN_ID attempt=$GITHUB_RUN_ATTEMPT http=$http inventory unavailable or incomplete"
             fi
           done
           exit 1

@@ -438,3 +438,7 @@ endif()
 run_cli_failure("conflicting key options\n" seal-file --in "${plain_file}" --out "${conflicting_key_file}" --key-file "${key_file}" --key-hex "${generated_key_text}")
 run_cli_failure("AEAD authentication failed\n" decrypt --packet-file "${packet_file}" --out "${packet_wrong_aad_opened_file}" --key-file "${key_file}" --aad-text record:v2)
 assert_file_absent("${packet_wrong_aad_opened_file}")
+
+if(DEFINED ANOSECUREKIT_INSTALLED_WINDOWS_PYTHON)
+  include("${CMAKE_CURRENT_LIST_DIR}/check_installed_windows.cmake")
+endif()

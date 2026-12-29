@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # Public file verification API
 
-Available in Community v0.4.1.
+Available since Community v0.4.1.
 
 `verify_file(input, key, aad={})` authenticates SKF1.
 `verify_file_with_password(input, password, aad={})` authenticates SKP1.

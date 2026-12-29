@@ -2,8 +2,8 @@
 
 # AnoSecureKit Release Checklist
 
-The commands below use the published v0.4.1 as an example. Choose a new,
-approved version for the next release. Never reuse the v0.4.1 tag.
+The commands below target the 1.0.0 development version. Publication requires
+separate approval for the exact commit. Never reuse the v0.4.1 tag.
 See [release evidence](RELEASE_AND_EVIDENCE_STATUS.md) for prior results.
 
 Use this checklist before pushing a version tag. Release automation only runs
@@ -30,6 +30,13 @@ hosted run conclusions for the tagged commit, then update
 
 The release job rejects package artifacts whose file names do not match the
 pushed tag version.
+
+For the 1.0.0 transition, confirm that the installed CMake package rejects
+a 0.4.1 version request and accepts 1.0.0. Check native Windows installed
+CLI results, the frozen binary replacement runs and the outstanding alert
+dispositions. Match the three-part product version and four-part file
+version to the build record on both platforms. Verify the artifact digests
+and deletion results for the exact run and attempt.
 
 ## 2. Check Local State
 
@@ -120,13 +127,13 @@ pending=$(git status --short --untracked-files=all)
 test -z "$pending"
 test "$(git rev-parse HEAD)" = "$APPROVED_SHA"
 test "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" = "$APPROVED_SHA"
-existing=$(git ls-remote origin refs/tags/v0.4.1)
+existing=$(git ls-remote origin refs/tags/v1.0.0)
 test -z "$existing"
-git tag v0.4.1 "$APPROVED_SHA"
-git push origin v0.4.1
+git tag v1.0.0 "$APPROVED_SHA"
+git push origin v1.0.0
 ```
 
-Replace `v0.4.1` with the version chosen in step 1.
+Stop if the approved version differs from the one in step 1.
 
 ## 6. Verify The GitHub Release
 
@@ -156,7 +163,7 @@ attestations for every asset. Example commands follow.
 ```sh
 sha256sum -c SHA256SUMS.txt
 gh attestation verify SHA256SUMS.txt --repo anothel/AnoSecureKit-Community
-gh attestation verify anosecurekit-0.4.1-source.tar.gz --repo anothel/AnoSecureKit-Community
+gh attestation verify anosecurekit-1.0.0-source.tar.gz --repo anothel/AnoSecureKit-Community
 ```
 
 Repeat with each published archive and the SBOM for the released version.

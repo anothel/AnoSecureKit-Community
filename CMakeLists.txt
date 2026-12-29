@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.20)
 
 project(
   anosecurekit
-  VERSION 0.4.1
+  VERSION 1.0.0
   DESCRIPTION "AnoSecureKit Community security utilities"
   LANGUAGES CXX)
 
@@ -77,6 +77,7 @@ if(WIN32)
 endif()
 
 option(ANOSECUREKIT_WARNINGS_AS_ERRORS "Treat AnoSecureKit build warnings as errors" OFF)
+option(ANOSECUREKIT_BUILD_TESTS "Build AnoSecureKit tests" ${BUILD_TESTING})
 option(ANOSECUREKIT_BUILD_CLI "Build AnoSecureKit CLI" ON)
 option(ANOSECUREKIT_INSTALL_CLI "Install AnoSecureKit CLI" ON)
 option(ANOSECUREKIT_BUILD_FUZZ "Build AnoSecureKit libFuzzer targets" OFF)
@@ -472,6 +473,11 @@ endif()
 if(NOT _anosecurekit_external_backend
     AND ANOSECUREKIT_BUILD_CLI
     AND ANOSECUREKIT_INSTALL_CLI)
+  set(_anosecurekit_installed_windows_arg)
+  if(WIN32 AND MSVC AND ANOSECUREKIT_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
+    set(_anosecurekit_installed_windows_arg
+      "-DANOSECUREKIT_INSTALLED_WINDOWS_PYTHON=$<TARGET_FILE:Python3::Interpreter>")
+  endif()
   add_custom_target(package-check
     COMMAND ${CMAKE_COMMAND}
       -DANOSECUREKIT_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
@@ -501,6 +507,7 @@ if(NOT _anosecurekit_external_backend
       -DVCPKG_TARGET_TRIPLET=${VCPKG_TARGET_TRIPLET}
       -DOPENSSL_ROOT_DIR=${OPENSSL_ROOT_DIR}
       -DANOSECUREKIT_OPENSSL_RUNTIME_DIR=${ANOSECUREKIT_OPENSSL_RUNTIME_DIR}
+      ${_anosecurekit_installed_windows_arg}
       -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/package/check_package.cmake
     DEPENDS anosecurekit anosecurekit_cli
     USES_TERMINAL)
@@ -564,7 +571,6 @@ add_custom_target(release-workflow-check
     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/package/check_release_workflow.cmake
   USES_TERMINAL)
 
-option(ANOSECUREKIT_BUILD_TESTS "Build AnoSecureKit tests" ${BUILD_TESTING})
 set(ANOSECUREKIT_TEST_PARALLEL_LEVEL "4" CACHE STRING
   "Parallel test/build jobs used by check and nested provider parity validation")
 if(NOT ANOSECUREKIT_TEST_PARALLEL_LEVEL MATCHES "^[1-9][0-9]*$")

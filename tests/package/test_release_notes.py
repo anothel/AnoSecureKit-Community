@@ -26,6 +26,18 @@ class ReleaseNotes(unittest.TestCase):
             )
             return output.read_text(encoding="utf-8")
 
+    def test_100_isolates_migration_and_build_identity(self):
+        body = self.extract("1.0.0")
+        self.assertTrue(body.startswith("## v1.0.0\n"))
+        text = " ".join(body.split())
+        for term in ("v0.4.1", "SameMajorVersion",
+                     "find_package(anosecurekit 1.0.0 CONFIG REQUIRED)",
+                     "1.0.0.4527", "SKT1", "SKF1", "SKP1", "OpenSSL 3.x",
+                     "Linux", "Windows", "--verified-stdout"):
+            self.assertIn(term, text)
+        for term in ("## v0.4.1", "unpublished source version", "124/124"):
+            self.assertNotIn(term, body)
+
     def test_041_excludes_internal_preparation_history(self):
         body = self.extract("0.4.1")
         self.assertTrue(body.startswith("## v0.4.1\n"))

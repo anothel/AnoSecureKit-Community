@@ -2,7 +2,9 @@
 
 # AnoSecureKit Shared Library ABI
 
-This export policy applies to Community v0.4.1.
+This export policy applies to Community v0.4.1 and the 1.0.0 development line.
+The installed CMake package uses `SameMajorVersion`. Follow the
+[migration steps](RELEASE_NOTES.md#upgrading-from-v041) for 0.x consumers.
 
 ## Decision
 

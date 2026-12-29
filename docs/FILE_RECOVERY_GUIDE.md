@@ -5,7 +5,7 @@
 Keep the ciphertext, the original credential, and the exact associated data
 (AAD) needed to open it. Before relying on a backup, verify it, restore it in a
 separate invocation, and compare the restored bytes with the original. This
-guide covers Community v0.4.1. Check the
+guide covers Community v0.4.1 and the 1.0.0 development line. Check the
 documentation for your installed version before relying on any option or output
 behavior. See [current status](CURRENT_STATUS.md) and the [CLI reference](CLI.md).
 

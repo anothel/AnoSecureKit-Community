@@ -189,12 +189,22 @@ if(UNIX)
   endif()
 endif()
 
+# Supplied only by native MSVC builds with tests enabled.
+if(DEFINED ANOSECUREKIT_INSTALLED_WINDOWS_PYTHON)
+  if(ANOSECUREKIT_SHARED AND NOT EXISTS "${_anosecurekit_install_prefix}/bin/anosecurekit.dll")
+    message(FATAL_ERROR "Missing installed Windows shared library")
+  endif()
+  set(_anosecurekit_windows_cli_arg
+    "-DANOSECUREKIT_INSTALLED_WINDOWS_PYTHON=${ANOSECUREKIT_INSTALLED_WINDOWS_PYTHON}")
+endif()
+
 execute_process(
   COMMAND "${CMAKE_COMMAND}" -E env "PATH=${_anosecurekit_path}"
     "${CMAKE_COMMAND}"
     "-DANOSECUREKIT_CLI=${_anosecurekit_cli}"
     "-DANOSECUREKIT_CLI_WORK_DIR=${ANOSECUREKIT_PACKAGE_CHECK_ROOT}/installed-cli"
     "-DANOSECUREKIT_TEST_FIXTURE_DIR=${ANOSECUREKIT_SOURCE_DIR}/tests/fixtures"
+    ${_anosecurekit_windows_cli_arg}
     -P "${ANOSECUREKIT_SOURCE_DIR}/tests/package/check_installed_cli.cmake"
   RESULT_VARIABLE _anosecurekit_cli_check_result)
 if(NOT _anosecurekit_cli_check_result EQUAL 0)
