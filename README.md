@@ -49,6 +49,21 @@ $env:PATH = "$env:VCPKG_ROOT/installed/x64-windows/bin;$env:PATH"
 .\stage\bin\anosecurekit.exe --version
 ```
 
+### Inspect the file version
+
+Builds from this checkout keep the three-part product version for the SDK,
+`--version`, packages and release tags. The executable and shared library
+also record a fourth part for the build number. To set it, add
+`-DANOSECUREKIT_BUILD_NUMBER=4527` to the CMake configure command. Use a
+decimal integer from 0 to 65535 without leading zeros. The default is 0
+locally or `GITHUB_RUN_NUMBER` on GitHub Actions. Reruns share that number.
+Use the workflow, run ID, attempt and checksums to identify an exact artifact.
+
+On Windows, inspect **Properties → Details → File version** for the EXE or
+DLL. On Linux, use `readelf -p .anosecurekit.version stage/bin/anosecurekit`
+or inspect the shared library the same way. This metadata was added after
+the v0.4.1 release. Static libraries have no standalone file version.
+
 ### Protect and restore a file
 
 Use a test file named `plain.bin`, two unused output paths and a

@@ -10,6 +10,7 @@ project(
 include(CTest)
 include(CMakePackageConfigHelpers)
 include(GNUInstallDirs)
+include(cmake/file_version.cmake)
 
 set(ANOSECUREKIT_CRYPTO_BACKEND "openssl" CACHE STRING
   "Crypto backend for AnoSecureKit. Community ships openssl; external is build-tree only.")
@@ -167,7 +168,12 @@ add_library(anosecurekit
 
 add_library(anosecurekit::anosecurekit ALIAS anosecurekit)
 
+if(WIN32 AND (BUILD_SHARED_LIBS OR ANOSECUREKIT_BUILD_CLI))
+  enable_language(RC)
+endif()
+
 if(BUILD_SHARED_LIBS)
+  anosecurekit_add_file_version(anosecurekit)
   set_target_properties(anosecurekit PROPERTIES
     CXX_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN YES)
@@ -218,7 +224,8 @@ if(BUILD_SHARED_LIBS)
   target_compile_definitions(anosecurekit PUBLIC ANOSECUREKIT_SHARED)
 endif()
 
-target_compile_options(anosecurekit PRIVATE ${_anosecurekit_compile_options} ${_anosecurekit_coverage_options})
+target_compile_options(anosecurekit PRIVATE
+  "$<$<COMPILE_LANGUAGE:CXX>:${_anosecurekit_compile_options};${_anosecurekit_coverage_options}>")
 target_link_options(anosecurekit PUBLIC ${_anosecurekit_coverage_options})
 
 if(ANOSECUREKIT_BUILD_CLI)
@@ -226,6 +233,7 @@ if(ANOSECUREKIT_BUILD_CLI)
     src/cli/commands.cpp
     src/cli/main.cpp)
 
+  anosecurekit_add_file_version(anosecurekit_cli)
   set_target_properties(anosecurekit_cli PROPERTIES OUTPUT_NAME anosecurekit)
   if(BUILD_SHARED_LIBS AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # Keep extracted/install-prefix-moved CLI packages self-contained with
@@ -240,7 +248,8 @@ if(ANOSECUREKIT_BUILD_CLI)
   target_link_libraries(anosecurekit_cli PRIVATE anosecurekit::anosecurekit)
   target_compile_features(anosecurekit_cli PRIVATE cxx_std_20)
 
-  target_compile_options(anosecurekit_cli PRIVATE ${_anosecurekit_compile_options} ${_anosecurekit_coverage_options})
+  target_compile_options(anosecurekit_cli PRIVATE
+    "$<$<COMPILE_LANGUAGE:CXX>:${_anosecurekit_compile_options};${_anosecurekit_coverage_options}>")
 endif()
 
 add_custom_target(shared-symbol-gate-test
@@ -467,6 +476,8 @@ if(NOT _anosecurekit_external_backend
     COMMAND ${CMAKE_COMMAND}
       -DANOSECUREKIT_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
       -DANOSECUREKIT_BUILD_DIR=${CMAKE_CURRENT_BINARY_DIR}
+      -DANOSECUREKIT_BUILD_NUMBER=${ANOSECUREKIT_BUILD_NUMBER}
+      -DANOSECUREKIT_SHARED=$<BOOL:${BUILD_SHARED_LIBS}>
       -DANOSECUREKIT_PACKAGE_CHECK_ROOT=${CMAKE_CURRENT_BINARY_DIR}/package-check
       -DANOSECUREKIT_PROJECT_NAME=${PROJECT_NAME}
       -DANOSECUREKIT_PROJECT_VERSION=${PROJECT_VERSION}

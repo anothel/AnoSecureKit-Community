@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: MPL-2.0
+
+# Do not cache an inferred run number across CI runs that reuse a build tree.
+if(NOT DEFINED ANOSECUREKIT_BUILD_NUMBER)
+  if("$ENV{GITHUB_ACTIONS}" STREQUAL "true")
+    set(ANOSECUREKIT_BUILD_NUMBER "$ENV{GITHUB_RUN_NUMBER}")
+  else()
+    set(ANOSECUREKIT_BUILD_NUMBER 0)
+  endif()
+endif()
+
+foreach(part IN ITEMS PROJECT_VERSION_MAJOR PROJECT_VERSION_MINOR PROJECT_VERSION_PATCH ANOSECUREKIT_BUILD_NUMBER)
+  string(LENGTH "${${part}}" digits)
+  if(NOT "${${part}}" MATCHES "^(0|[1-9][0-9]*)$" OR digits GREATER 5 OR "${${part}}" GREATER 65535)
+    message(FATAL_ERROR "${part} must be a decimal integer from 0 to 65535 without leading zeros")
+  endif()
+endforeach()
+
+set(ANOSECUREKIT_FILE_VERSION "${PROJECT_VERSION}.${ANOSECUREKIT_BUILD_NUMBER}")
+message(STATUS "AnoSecureKit file version: ${ANOSECUREKIT_FILE_VERSION}")
+
+function(anosecurekit_add_file_version target)
+  get_target_property(kind "${target}" TYPE)
+  if(WIN32)
+    if(kind STREQUAL "SHARED_LIBRARY")
+      set(file_type VFT_DLL)
+    else()
+      set(file_type VFT_APP)
+    endif()
+    set(source "${CMAKE_CURRENT_BINARY_DIR}/${target}_version.rc")
+    configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/file_version.rc.in" "${source}" @ONLY)
+    target_sources("${target}" PRIVATE "${source}")
+  elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(source "${CMAKE_CURRENT_BINARY_DIR}/${target}_version.cpp")
+    configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/file_version.cpp.in" "${source}" @ONLY)
+    target_sources("${target}" PRIVATE "${source}")
+  endif()
+endfunction()
