@@ -2,7 +2,7 @@
 
 # AnoSecureKit Shared Library ABI
 
-Status: Phase 4 integration candidate, unreleased; no version bump
+This export policy applies to Community v0.4.1.
 
 ## Decision
 

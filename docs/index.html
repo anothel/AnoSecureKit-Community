@@ -24,7 +24,7 @@
     </nav>
 
     <section class="hero-body">
-      <p class="eyebrow">Published v0.4.0 · maintenance resumed</p>
+      <p class="eyebrow">Community v0.4.1</p>
       <h1>Practical C++20 crypto utilities.</h1>
       <p class="lead">
         AnoSecureKit gives application code a compact byte-oriented API for
@@ -52,9 +52,9 @@
       <article class="card">
         <h2>Project status</h2>
         <p>
-          Maintenance resumed; PRs #1–#5 are merged. v0.4.0 remains the published
-          baseline and source version 0.4.1 is unpublished. Phase 3 fuzzing and
-          coverage remain DEFERRED. No release or support SLA is authorized.
+          <a href="https://github.com/anothel/AnoSecureKit-Community/releases/tag/v0.4.1">Download v0.4.1</a>
+          or <a href="./release-verification.html">verify the release</a>.
+          Only the latest stable CLI and public SDK receive maintenance.
         </p>
       </article>
 
@@ -72,10 +72,10 @@
       <article class="card warning">
         <h2>Security status</h2>
         <p>
-          No external security audit yet. CodeQL triage and release evidence do
-          not replace a focused review for high-risk systems. Published v0.4.0
-          generic CLI output can create key or plaintext files with mode
-          <code>0644</code> under a POSIX <code>umask 022</code>.
+          Upgrade from v0.4.0 and review existing file permissions. Some CLI
+          commands could write keys or plaintext with mode <code>0644</code>
+          under a POSIX <code>umask 022</code>. The project has had no external
+          security audit. Review high-risk deployments separately.
         </p>
       </article>
       <article class="card">

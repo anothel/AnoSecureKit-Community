@@ -142,9 +142,9 @@ for the plaintext. Staging cleanup does not guarantee physical erasure.
 The option fails closed on Windows and on Linux filesystems without
 the required support.
 
-This describes the unpublished maintenance snapshot on `main`. Published
-v0.4.0 generic CLI output can create key or plaintext files with mode `0644`
-under a POSIX `umask 022`; the `0600` correction has not been released.
+The private output behavior above applies to v0.4.1. Some v0.4.0 CLI commands
+could create key or plaintext files with mode `0644` under a POSIX `umask 022`.
+Upgrading does not change the permissions of existing files.
 
 The same private temporary-output helper is used for CLI-generated keys, wrapped
 key packets, packet encryption/decryption output, and stdin-to-file operations.

@@ -43,16 +43,18 @@
       <article class="card">
         <h2>Download together</h2>
         <p>
-          Use assets from one GitHub Release only: `SHA256SUMS.txt`, the archive
-          you plan to use, and the release SBOM if you need metadata.
+          For a full v0.4.1 check, download all 18 release assets into one
+          directory. For a single archive, download that archive and
+          <code>SHA256SUMS.txt</code> from the same release.
         </p>
       </article>
 
       <article class="card">
         <h2>Check checksums</h2>
         <p>
-          Compare each downloaded asset against the digest listed in
-          `SHA256SUMS.txt` before unpacking or using it.
+          Match each archive and the SPDX SBOM to its entry in
+          <code>SHA256SUMS.txt</code> before use. Verify the provenance of
+          the checksum file itself.
         </p>
       </article>
 
@@ -69,17 +71,22 @@
       <h2>Checksum verification</h2>
       <p>Current builds target Linux and Windows only. For earlier releases,
         use the inventory published with that version.</p>
-      <p>On Linux:</p>
+      <p>On Linux, run this command in the directory containing all 18 assets.
+        Expect 17 successful checks for the 16 archives and the SPDX SBOM.</p>
       <pre><code>sha256sum -c SHA256SUMS.txt</code></pre>
-      <p>On Windows PowerShell, compare the printed digest with `SHA256SUMS.txt`:</p>
-      <pre><code>Get-FileHash .\anosecurekit-0.4.0-source.tar.gz -Algorithm SHA256</code></pre>
+      <p>For a single archive on Linux, run <code>sha256sum</code> on its filename.
+        Compare the digest with the line for that exact filename in
+        <code>SHA256SUMS.txt</code>. For example, use the source archive below.</p>
+      <pre><code>sha256sum anosecurekit-0.4.1-source.tar.gz</code></pre>
+      <p>On Windows PowerShell, compare the printed digest with the same entry.</p>
+      <pre><code>Get-FileHash .\anosecurekit-0.4.1-source.tar.gz -Algorithm SHA256</code></pre>
     </section>
 
     <section class="section">
       <h2>GitHub artifact attestations</h2>
       <p>Use GitHub CLI to verify the checksum file and the asset you downloaded:</p>
       <pre><code>gh attestation verify SHA256SUMS.txt --repo anothel/AnoSecureKit-Community
-gh attestation verify anosecurekit-0.4.0-source.tar.gz --repo anothel/AnoSecureKit-Community</code></pre>
+gh attestation verify anosecurekit-0.4.1-source.tar.gz --repo anothel/AnoSecureKit-Community</code></pre>
       <p>
         The attestation should point back to the `anothel/AnoSecureKit-Community` repository
         and its release workflow. For a full release check, verify all 18 assets

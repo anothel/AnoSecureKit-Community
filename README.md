@@ -13,13 +13,14 @@ Encrypt a file with a password or a raw key, verify it without writing plaintext
 then restore it to a new path. For smaller messages, the packet API authenticates
 the entire message before returning plaintext.
 
-> [!WARNING]
-> **Published v0.4.0** can create key or plaintext files with mode `0644` under
-> POSIX `umask 022` on generic CLI output paths. Avoid those paths for sensitive
-> output on shared systems. See the [security model](docs/SECURITY_MODEL.md).
->
-> **Development source 0.4.1** includes private output creation and the examples
-> below. It is unpublished. No v0.4.1 tag or release is authorized or scheduled.
+> [!IMPORTANT]
+> **[Upgrade to v0.4.1](https://github.com/anothel/AnoSecureKit-Community/releases/tag/v0.4.1)**
+> before writing sensitive files on shared systems. With a POSIX `umask 022`,
+> some v0.4.0 CLI commands could create keys or plaintext files with mode
+> `0644`. The v0.4.1 CLI requests `0600` or stricter for files it creates
+> on POSIX. The shell controls redirected output.
+> [Review existing permissions](docs/RELEASE_NOTES.md#security-and-upgrade-guidance)
+> separately. The upgrade leaves existing files unchanged.
 
 ## Quick start
 
