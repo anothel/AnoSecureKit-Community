@@ -22,6 +22,10 @@ the entire message before returning plaintext.
 > [Review existing permissions](docs/RELEASE_NOTES.md#security-and-upgrade-guidance)
 > separately. The upgrade leaves existing files unchanged.
 
+This checkout targets **1.0.0**. The latest stable release is **v0.4.1**.
+See [upgrading from v0.4.1](docs/RELEASE_NOTES.md#upgrading-from-v041)
+before changing a CMake version constraint.
+
 ## Quick start
 
 ### Build from the current checkout
@@ -57,7 +61,8 @@ Builds from this checkout keep the three-part product version for the SDK,
 also record a fourth part for the build number. To set it, add
 `-DANOSECUREKIT_BUILD_NUMBER=4527` to the CMake configure command. Use a
 decimal integer from 0 to 65535 without leading zeros. The default is 0
-locally or `GITHUB_RUN_NUMBER` on GitHub Actions. Reruns share that number.
+locally or `GITHUB_RUN_NUMBER` on GitHub Actions. For example,
+`1.0.0.4527` identifies build 4527 of product `1.0.0`. Reruns share that number.
 Use the workflow, run ID, attempt and checksums to identify an exact artifact.
 
 On Windows, inspect **Properties → Details → File version** for the EXE or
@@ -240,7 +245,8 @@ asset, or security-reporting surface are triage input, not implementation scope.
 `docs/NEXT_WORK_QUEUE.md` records the canonical active work queue;
 `docs/ROADMAP.md` is a compatibility entry point.
 
-The source declares `project(... VERSION 0.4.1)`. The release workflow can
+The source declares `project(... VERSION 1.0.0)`. The corresponding tag
+would be `v1.0.0` after release approval. The release workflow can
 produce artifact attestations for release assets and a release SPDX SBOM.
 Consult [publication evidence](docs/RELEASE_AND_EVIDENCE_STATUS.md) for each tag.
 

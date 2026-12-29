@@ -19,6 +19,13 @@ The 2026-11-15 maintenance instruction supersedes the historical frozen queue.
   current stable release. Follow the [support policy](../SECURITY.md#supported-versions)
   and track outstanding [CodeQL review](https://github.com/anothel/AnoSecureKit-Community/issues/10).
 
+## 1.0.0 stabilization
+
+Development targets 1.0.0. Before publication, review outstanding alerts,
+exercise the installed CLI on native Windows, verify package transfer and
+cleanup, test 0.4.1 consumers against 1.0.0 and check the release notes
+against the candidate. Follow the [release checklist](RELEASE_CHECKLIST.md).
+
 OpenSSL remains the only shipped production provider. Preserve public identities
 and v1 formats. The next version, release authorization and any alert
 disposition require separate decisions. Keep the approved release text

@@ -10,6 +10,10 @@ Only the latest stable CLI and public SDK receive maintenance. See the
 [reviewed revision and CI results](RELEASE_AND_EVIDENCE_STATUS.md#current-maintenance-evidence)
 and the [release checklist](RELEASE_CHECKLIST.md).
 
+Community 1.0.0 is in development. See the
+[SDK migration and file version examples](RELEASE_NOTES.md#upgrading-from-v041).
+Prior release checks cover only the versions listed in the evidence.
+
 Changes since v0.4.0 include private CLI output creation on POSIX, handling
 for late I/O errors, public C++ file verification APIs, shared-library export
 checks and additional CLI password input options.

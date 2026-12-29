@@ -11,7 +11,7 @@ if(NOT IS_DIRECTORY "${ASK_PREFIX}")
 endif()
 file(REAL_PATH "${ASK_PREFIX}" install_prefix)
 set(anosecurekit_DIR "${install_prefix}/lib/cmake/anosecurekit")
-find_package(anosecurekit 0.4.1 EXACT CONFIG REQUIRED
+find_package(anosecurekit 1.0.0 EXACT CONFIG REQUIRED
   PATHS "${anosecurekit_DIR}" NO_DEFAULT_PATH)
 find_package(Threads REQUIRED)
 

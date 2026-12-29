@@ -142,7 +142,7 @@ for the plaintext. Staging cleanup does not guarantee physical erasure.
 The option fails closed on Windows and on Linux filesystems without
 the required support.
 
-The private output behavior above applies to v0.4.1. Some v0.4.0 CLI commands
+The private output behavior above applies to v0.4.1 and the 1.0.0 development line. Some v0.4.0 CLI commands
 could create key or plaintext files with mode `0644` under a POSIX `umask 022`.
 Upgrading does not change the permissions of existing files.
 

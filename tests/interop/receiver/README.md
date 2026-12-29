@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # Installed Linux receiver regression
 
-Build this optional consumer against a trusted Community 0.4.1 install.
+Build this optional consumer against a trusted Community 1.0.0 install.
 Use a native Linux account with a private temporary directory on a filesystem
 that supports anonymous temporary files and linking them into a directory.
 Run once per static or shared install in separate build trees.

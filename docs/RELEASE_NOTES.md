@@ -2,6 +2,34 @@
 
 # AnoSecureKit Release Notes
 
+## v1.0.0
+
+### Upgrading from v0.4.1
+
+- The Linux and Windows CLI and public C++20 SDK keep the same commands,
+  API, include paths and CMake target. OpenSSL 3.x remains the only
+  shipped production provider. Existing `SKT1`, `SKF1` and `SKP1` data need
+  no conversion or key regeneration.
+- CMake uses `SameMajorVersion`. A request for 0.4.1 cannot select 1.0.0.
+  Install the new SDK in a separate prefix, configure a fresh build with
+  `find_package(anosecurekit 1.0.0 CONFIG REQUIRED)` and link
+  `anosecurekit::anosecurekit`. Add `EXACT` after the version for a strict pin.
+  Rebuild and test consumers with the intended compiler and runtime.
+  To roll back, restore the previous application and its matching SDK together.
+- The product version is `1.0.0`. Windows EXE/DLL file properties and the
+  Linux executable and shared library section `.anosecurekit.version` also
+  include the build number, for example `1.0.0.4527`. Use checksums and
+  attestations to identify the exact package. Build numbers can repeat.
+
+### Output and recovery
+
+Use a private destination directory and review existing file permissions.
+On Windows, check inherited permissions on the parent directory. The CLI
+refuses to replace an existing destination. Check the destination after a
+late error. Stream output cannot be recalled. Linux `--verified-stdout`
+authenticates the complete file before writing, but a failed write can still
+leave partial output. Check every pipeline stage and discard incomplete output.
+
 ## v0.4.1
 
 ### Security and upgrade guidance
