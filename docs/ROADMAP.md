@@ -14,10 +14,9 @@ Maintenance covers Linux and Windows only.
 PRs #1–#5 are merged. Phase 6 records release engineering and remaining risks.
 Phase 3 bounded verification is complete. See the
 [fuzz and coverage evidence](COVERAGE.md#phase-3-bounded-verification).
-[Community v0.4.1](RELEASE_AND_EVIDENCE_STATUS.md#current-maintenance-evidence)
+[Community v1.0.0](RELEASE_AND_EVIDENCE_STATUS.md#current-maintenance-evidence)
 is the latest stable release.
 Selecting the next release version requires an explicit maintainer decision.
-The current development target is 1.0.0. Publication requires separate approval.
 Keep OpenSSL 3.x as the only shipped Community production provider, the external
 seam build-tree-only without fallback, and preserve public identities and v1 formats.
 

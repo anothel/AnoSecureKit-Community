@@ -3,16 +3,16 @@
 
 Community supports Linux and Windows only. See the [support matrix](../README.md#supported-platforms).
 
-[Community v0.4.1](https://github.com/anothel/AnoSecureKit-Community/releases/tag/v0.4.1)
-is the latest stable release at `a995ca9a301d1c6b498d28bcf68ea600e4844519`.
+[Community v1.0.0](https://github.com/anothel/AnoSecureKit-Community/releases/tag/v1.0.0)
+is the latest stable release at `592d9bc1cd8b1706e8eedfb500be12c7d26a68d6`.
 Only the latest stable CLI and public SDK receive maintenance. See the
 [security policy](../SECURITY.md#supported-versions), the
 [reviewed revision and CI results](RELEASE_AND_EVIDENCE_STATUS.md#current-maintenance-evidence)
 and the [release checklist](RELEASE_CHECKLIST.md).
 
-Community 1.0.0 is in development. See the
-[SDK migration and file version examples](RELEASE_NOTES.md#upgrading-from-v041).
-Prior release checks cover only the versions listed in the evidence.
+A CMake request for 0.4.1 cannot select 1.0.0. Install the SDK in a new
+prefix and rebuild consumers using the [migration guide](RELEASE_NOTES.md#upgrading-from-v041).
+Existing SKT1, SKF1 and SKP1 data need no conversion.
 
 Changes since v0.4.0 include private CLI output creation on POSIX, handling
 for late I/O errors, public C++ file verification APIs, shared-library export
@@ -37,7 +37,7 @@ anosecurekit; target remains anosecurekit::anosecurekit. SKT1/SKF1/SKP1 v1 bytes
 scrypt parameters and the `anosecurekit file sealing v1` label are preserved.
 
 Some v0.4.0 CLI commands could create files with mode `0644` under a POSIX
-`umask 022`. Upgrade to v0.4.1 and review existing permissions. On Windows,
+`umask 022`. Upgrade to v1.0.0 and review existing permissions. On Windows,
 use a directory with a restrictive ACL. Late errors can leave a committed
 file in place. Bytes written to a stream or stdout cannot be recalled.
 

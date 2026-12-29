@@ -14,15 +14,15 @@ then restore it to a new path. For smaller messages, the packet API authenticate
 the entire message before returning plaintext.
 
 > [!IMPORTANT]
-> **[Upgrade to v0.4.1](https://github.com/anothel/AnoSecureKit-Community/releases/tag/v0.4.1)**
-> before writing sensitive files on shared systems. With a POSIX `umask 022`,
-> some v0.4.0 CLI commands could create keys or plaintext files with mode
-> `0644`. The v0.4.1 CLI requests `0600` or stricter for files it creates
-> on POSIX. The shell controls redirected output.
+> **If you use v0.4.0, upgrade before writing sensitive files on shared systems.**
+> With a POSIX `umask 022`, some v0.4.0 CLI commands could create keys or
+> plaintext files with mode `0644`. Since v0.4.1, the CLI has requested
+> `0600` or stricter for files it creates on POSIX. The shell controls
+> redirected output.
 > [Review existing permissions](docs/RELEASE_NOTES.md#security-and-upgrade-guidance)
 > separately. The upgrade leaves existing files unchanged.
 
-This checkout targets **1.0.0**. The latest stable release is **v0.4.1**.
+**[Community v1.0.0](https://github.com/anothel/AnoSecureKit-Community/releases/tag/v1.0.0) is the latest stable release.**
 See [upgrading from v0.4.1](docs/RELEASE_NOTES.md#upgrading-from-v041)
 before changing a CMake version constraint.
 
@@ -245,9 +245,8 @@ asset, or security-reporting surface are triage input, not implementation scope.
 `docs/NEXT_WORK_QUEUE.md` records the canonical active work queue;
 `docs/ROADMAP.md` is a compatibility entry point.
 
-The source declares `project(... VERSION 1.0.0)`. The corresponding tag
-would be `v1.0.0` after release approval. The release workflow can
-produce artifact attestations for release assets and a release SPDX SBOM.
+The source declares `project(... VERSION 1.0.0)` for tag `v1.0.0`.
+The release workflow generates an SPDX SBOM and attests the release assets.
 Consult [publication evidence](docs/RELEASE_AND_EVIDENCE_STATUS.md) for each tag.
 
 The release notes source of truth is

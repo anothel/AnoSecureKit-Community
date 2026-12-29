@@ -30,11 +30,11 @@ Only the latest stable Community release receives maintenance for the standalone
 CLI and public SDK on Linux and Windows. Maintenance ends when the next stable
 release supersedes it. There is no guaranteed response time.
 
-The latest stable release is [v0.4.1](https://github.com/anothel/AnoSecureKit-Community/releases/tag/v0.4.1).
+The latest stable release is [v1.0.0](https://github.com/anothel/AnoSecureKit-Community/releases/tag/v1.0.0).
 No external security audit has occurred.
 
 Under a POSIX `umask 022`, some v0.4.0 CLI commands could write keys or
-plaintext with mode `0644`. Upgrade to v0.4.1 for private file creation
+plaintext with mode `0644`. Upgrade to v1.0.0 for private file creation
 (`0600` or stricter on POSIX). Check existing file permissions and
 [replace any potentially exposed keys](docs/RELEASE_NOTES.md#security-and-upgrade-guidance).
 

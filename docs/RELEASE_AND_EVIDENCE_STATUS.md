@@ -2,11 +2,47 @@
 
 # AnoSecureKit Release and Evidence Status
 
-[Community v0.4.1](https://github.com/anothel/AnoSecureKit-Community/releases/tag/v0.4.1)
+[Community v1.0.0](https://github.com/anothel/AnoSecureKit-Community/releases/tag/v1.0.0)
 is the latest stable release. See [current status](CURRENT_STATUS.md) for
 support limits and [verification instructions](VERIFY_RELEASE.md) for downloads.
 
 ## Current maintenance evidence
+
+The lightweight tag `v1.0.0` points to
+[`592d9bc1cd8b1706e8eedfb500be12c7d26a68d6`](https://github.com/anothel/AnoSecureKit-Community/commit/592d9bc1cd8b1706e8eedfb500be12c7d26a68d6).
+[Main CI](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52521108717),
+[native compatibility](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52521108795)
+and [CodeQL](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52521108765)
+passed. The optional SKP1 campaign was skipped.
+[Alert review](https://github.com/anothel/AnoSecureKit-Community/issues/10) remains open.
+
+[Build 193, attempt 1](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52529238319)
+[published release 502437786](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52529238319/job/162526372986)
+on 2026-12-29 at 13:33:44 UTC. The CLI and SDK report `1.0.0`. The executable
+and Windows DLL file version is `1.0.0.193`. The 1,499-byte release body
+matches the section extracted from [the tagged notes](https://github.com/anothel/AnoSecureKit-Community/blob/v1.0.0/docs/RELEASE_NOTES.md#v100).
+
+The 18 downloaded assets total 6,736,021 bytes. All 17 checksum entries
+matched. The SPDX inventory covers two source archives and 14 binary
+archives across seven profiles. The ZIP and tar.gz pairs contained identical
+regular files. [GitHub build provenance](https://github.com/anothel/AnoSecureKit-Community/attestations/88385761)
+covers all 18 assets.
+
+| Release file | SHA-256 |
+| --- | --- |
+| [SHA256SUMS.txt](https://github.com/anothel/AnoSecureKit-Community/releases/download/v1.0.0/SHA256SUMS.txt) | `96b155c758ce6c26371769d99569a6ab14a6eaa10e136a5a451bd9a1b5eb6f64` |
+| [anosecurekit-1.0.0-release.spdx.json](https://github.com/anothel/AnoSecureKit-Community/releases/download/v1.0.0/anosecurekit-1.0.0-release.spdx.json) | `335b1a31902c856f686a12b15441c42a6fbff31725733ed403de74c8e0038f00` |
+
+All seven temporary package uploads matched the downloaded digests.
+[Cleanup](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52529238319/job/162526635335)
+removed all seven. The run and repository inventories were empty afterward.
+Linux and Windows file exchange ran on the same main commit, outside the tag job.
+
+Both Windows configurations passed 151 tests and installed Korean path and
+console checks. Standard-user installation ACLs, link handling and cleanup
+failures remain outside this result. The earlier console failure is unresolved.
+
+## Previous release v0.4.1
 
 The lightweight tag `v0.4.1` points to
 [`a995ca9a301d1c6b498d28bcf68ea600e4844519`](https://github.com/anothel/AnoSecureKit-Community/commit/a995ca9a301d1c6b498d28bcf68ea600e4844519).
@@ -97,8 +133,7 @@ changes documentation only. The recommendation at that time was NO-GO.
 ## Historical July closeout and publication record
 
 Everything below describes the July revisions, including the then-unpublished
-v0.4.1 snapshot. See [current maintenance evidence](#current-maintenance-evidence)
-for the published v0.4.1 release.
+v0.4.1 snapshot. See [the v0.4.1 publication record](#previous-release-v041).
 
 ## Evidence Labels
 

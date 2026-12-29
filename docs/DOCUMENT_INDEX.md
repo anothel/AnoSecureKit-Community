@@ -12,7 +12,7 @@ Status: CURRENT
   ownership and change routing.
 - `docs/BACKEND_AND_PROVIDER_CONTRACT.md`: canonical provider-seam and no-fallback
   contract.
-- [Release evidence](RELEASE_AND_EVIDENCE_STATUS.md) for v0.4.1 and earlier releases.
+- [Release evidence](RELEASE_AND_EVIDENCE_STATUS.md) for v1.0.0 and earlier releases.
 - [Current maintenance queue](NEXT_WORK_QUEUE.md).
 - `docs/CODEQL_TRIAGE_STATUS.md`: exact-commit CodeQL alert normalization, static verdicts, and alert-state boundary.
 - `docs/PROVIDER_PARITY_STATUS.md`: current OpenSSL/external inventory and execution evidence, including the local harness caveat.

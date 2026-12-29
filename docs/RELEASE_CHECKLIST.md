@@ -2,7 +2,7 @@
 
 # AnoSecureKit Release Checklist
 
-The commands below target the 1.0.0 development version. Publication requires
+The commands below target the 1.0.0 release. Publication requires
 separate approval for the exact commit. Never reuse the v0.4.1 tag.
 See [release evidence](RELEASE_AND_EVIDENCE_STATUS.md) for prior results.
 
