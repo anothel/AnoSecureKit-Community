@@ -8,12 +8,13 @@ support limits and [verification instructions](VERIFY_RELEASE.md) for downloads.
 
 ## Current maintenance evidence
 
-Documentation PR #84 merged at
-[`098a671c40922972c0605ed02f101a41f72aad54`](https://github.com/anothel/AnoSecureKit-Community/commit/098a671c40922972c0605ed02f101a41f72aad54),
-where [main CI](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52606762608),
-[native compatibility](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52606762688)
-and [CodeQL](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52606762603)
-passed. The optional SKP1 campaign and tag-only jobs were skipped.
+Verified code revision
+[`e0657d327276f4d59b547273ef5470de117de46e`](https://github.com/anothel/AnoSecureKit-Community/commit/e0657d327276f4d59b547273ef5470de117de46e),
+after documentation PR #85 merged, passed
+[main CI](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52619464275),
+[native compatibility](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52619464251)
+and [CodeQL](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52619464265).
+The optional SKP1 campaign and tag-only jobs were skipped.
 This documentation-only merge did not change the `v1.0.0` tag,
 release assets or attestation. See the
 [main branch workflow history](https://github.com/anothel/AnoSecureKit-Community/actions?query=branch%3Amain) for later builds.
