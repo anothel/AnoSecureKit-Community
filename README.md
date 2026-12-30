@@ -7,7 +7,7 @@
 [![Build and package](https://github.com/anothel/AnoSecureKit-Community/actions/workflows/anosecurekit-ci.yml/badge.svg?branch=main)](https://github.com/anothel/AnoSecureKit-Community/actions/workflows/anosecurekit-ci.yml)
 [![License](https://img.shields.io/badge/license-MPL--2.0-blue)](LICENSE)
 
-[Quick start](#quick-start) · [C++ SDK](#c-sdk) · [CLI guide](docs/CLI.md) · [Documentation](docs/DOCUMENT_INDEX.md) · [Releases](https://github.com/anothel/AnoSecureKit-Community/releases) · [Website](https://anothel.github.io/anosecurekit-community/)
+[Quick start](#quick-start) · [C++ SDK](#c-sdk) · [CLI guide](docs/CLI.md) · [Documentation](docs/DOCUMENT_INDEX.md) · [Releases](https://github.com/anothel/AnoSecureKit-Community/releases) · [Verify downloads](docs/VERIFY_RELEASE.md)
 
 Encrypt a file with a password or a raw key, verify it without writing plaintext,
 then restore it to a new path. For smaller messages, the packet API authenticates

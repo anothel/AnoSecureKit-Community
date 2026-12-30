@@ -8,14 +8,15 @@ support limits and [verification instructions](VERIFY_RELEASE.md) for downloads.
 
 ## Current maintenance evidence
 
-Current `main` is
+Documentation PR #84 merged at
 [`098a671c40922972c0605ed02f101a41f72aad54`](https://github.com/anothel/AnoSecureKit-Community/commit/098a671c40922972c0605ed02f101a41f72aad54),
-after documentation PR #84 merged. [Main CI](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52606762608),
+where [main CI](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52606762608),
 [native compatibility](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52606762688)
 and [CodeQL](https://github.com/anothel/AnoSecureKit-Community/actions/runs/52606762603)
-passed at that revision; the optional SKP1 campaign and tag-only Release job
-were skipped. This documentation-only merge did not change the `v1.0.0` tag,
-release assets or attestation.
+passed. The optional SKP1 campaign and tag-only jobs were skipped.
+This documentation-only merge did not change the `v1.0.0` tag,
+release assets or attestation. See the
+[main branch workflow history](https://github.com/anothel/AnoSecureKit-Community/actions?query=branch%3Amain) for later builds.
 
 The lightweight tag `v1.0.0` points to
 [`592d9bc1cd8b1706e8eedfb500be12c7d26a68d6`](https://github.com/anothel/AnoSecureKit-Community/commit/592d9bc1cd8b1706e8eedfb500be12c7d26a68d6).
